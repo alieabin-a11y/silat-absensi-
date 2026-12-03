@@ -47,10 +47,8 @@ var COLOR = {
 // ══════════════════════════════════════════════════
 
 function formatAllSheets() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  SpreadsheetApp.getUi().alert(
-    'Memulai perapian spreadsheet...\n\nProses ini membutuhkan sekitar 30-60 detik.\nKlik OK untuk mulai.'
-  );
+  var ss = SpreadsheetApp.getActiveSpreadsheet() || SpreadsheetApp.openById('1aLPEHwNJGRKLZpnupKEgxm-3inlTfTqjP58BYHYtCLc');
+  Logger.log('Memulai perapian spreadsheet...');
 
   try {
     // Sheet data utama
@@ -65,24 +63,10 @@ function formatAllSheets() {
     formatSheetReadOnly(ss, 'Ringkasan', '📊 Ringkasan');
     formatSheetReadOnly(ss, 'Rekap_Siswa', '📋 Rekap Siswa');
 
-    SpreadsheetApp.getUi().alert(
-      '✅ Selesai! Spreadsheet sudah dirapikan.\n\n' +
-      'Yang sudah dilakukan:\n' +
-      '• Header diwarnai merah marun + teks putih\n' +
-      '• Semua kolom di-freeze baris 1\n' +
-      '• AutoFilter diaktifkan di sheet data\n' +
-      '• Format Rupiah di kolom tarif & pembayaran\n' +
-      '• Validasi dropdown di kolom Status & Jenis\n' +
-      '• Conditional formatting per status\n' +
-      '• Warna tab sheet dibedakan\n' +
-      '• Sheet Rekap/Ringkasan diproteksi\n' +
-      '• Kolom formula (Tgl_Efektif) ditandai kuning\n\n' +
-      'Data & rumus tidak ada yang diubah.'
-    );
-
+    Logger.log('✅ Selesai! Semua sheet sudah dirapikan dan kolom PIN Ortu sudah ditampilkan.');
   } catch (e) {
-    SpreadsheetApp.getUi().alert('⚠️ Terjadi error: ' + e.message + '\n\nCoba jalankan ulang.');
-    Logger.log('formatAllSheets error: ' + e.message);
+    Logger.log('⚠️ Terjadi error: ' + e.message);
+    throw e;
   }
 }
 
