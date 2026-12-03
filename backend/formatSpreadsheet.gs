@@ -117,6 +117,7 @@ function formatSheetSiswa(ss) {
   sheet.setFrozenColumns(1); // Freeze kolom ID juga
 
   // 5. AutoFilter
+  var existingFilter = sheet.getFilter(); if (existingFilter) existingFilter.remove();
   sheet.getRange(1, 1, lastRow, totalCols).createFilter();
 
   // 6. Lebar kolom
@@ -193,6 +194,7 @@ function formatSheetSesi(ss) {
     .setFontWeight('bold');
 
   sheet.setFrozenRows(1);
+  var existingFilter = sheet.getFilter(); if (existingFilter) existingFilter.remove();
   sheet.getRange(1, 1, lastRow, totalCols).createFilter();
 
   // Lebar kolom
@@ -282,6 +284,7 @@ function formatSheetAbsensi(ss) {
 
   sheet.setFrozenRows(1);
   sheet.setFrozenColumns(1);
+  var existingFilter = sheet.getFilter(); if (existingFilter) existingFilter.remove();
   sheet.getRange(1, 1, lastRow, totalCols).createFilter();
 
   // Lebar kolom
@@ -425,6 +428,7 @@ function formatSheetPesertaKhusus(ss) {
   applyHeaderStyle(sheet.getRange(1, 1, 1, 2));
 
   sheet.setFrozenRows(1);
+  var existingFilter = sheet.getFilter(); if (existingFilter) existingFilter.remove();
   sheet.getRange(1, 1, lastRow, 2).createFilter();
 
   sheet.setColumnWidth(1, 150);
@@ -515,7 +519,6 @@ function applyStatusConditionalFormat(sheet, range, value, bgColor, textColor) {
     .whenTextEqualTo(value)
     .setBackground(bgColor)
     .setFontColor(textColor)
-    .setFontWeight('bold')
     .setRanges([range])
     .build();
 
