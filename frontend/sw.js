@@ -1,5 +1,5 @@
 // Service Worker - Absensi Silat Putra Setia
-const CACHE_NAME = 'silat-ps-v5';
+const CACHE_NAME = 'silat-ps-v6';
 const STATIC_ASSETS = [
   './',
   './index.html',

@@ -13,6 +13,8 @@ let parentAuth = {
   idSiswa: localStorage.getItem('parent_id_siswa') || null,
   pin: localStorage.getItem('parent_pin') || null
 };
+let cachedParentData = null;
+let currentParentFilter = 'semua';
 
 // DOM Elements
 const loginParentSection = document.getElementById('loginParentSection');
@@ -27,6 +29,7 @@ const loginParentAlert = document.getElementById('loginParentAlert');
 const parentHeaderProfile = document.getElementById('parentHeaderProfile');
 const headerStudentName = document.getElementById('headerStudentName');
 const btnLogoutParent = document.getElementById('btnLogoutParent');
+const btnRefreshParent = document.getElementById('btnRefreshParent');
 
 const displayChildName = document.getElementById('displayChildName');
 const displayChildMeta = document.getElementById('displayChildMeta');
@@ -39,8 +42,45 @@ const displayHadirRatio = document.getElementById('displayHadirRatio');
 const progressFillBar = document.getElementById('progressFillBar');
 const statHadirUmum = document.getElementById('statHadirUmum');
 const statHadirKhusus = document.getElementById('statHadirKhusus');
+const parentUnpaidNotice = document.getElementById('parentUnpaidNotice');
+const parentUnpaidNoticeText = document.getElementById('parentUnpaidNoticeText');
 const totalRiwayatCount = document.getElementById('totalRiwayatCount');
 const parentSessionList = document.getElementById('parentSessionList');
+const parentFilterBtns = document.querySelectorAll('[data-parent-filter]');
+
+// ─────────────────────────────────────────────
+// Helpers
+// ─────────────────────────────────────────────
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function formatTanggalIndo(ymd) {
+  if (!ymd) return '-';
+  const parts = String(ymd).split('-');
+  if (parts.length < 3) return ymd;
+  const y = parseInt(parts[0], 10);
+  const m = parseInt(parts[1], 10) - 1;
+  const d = parseInt(parts[2], 10);
+  const dateObj = new Date(y, m, d);
+  if (isNaN(dateObj.getTime())) return ymd;
+  const hariArr = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+  const bulanArr = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  return `${hariArr[dateObj.getDay()]}, ${d} ${bulanArr[m]} ${y}`;
+}
+
+function formatNamaLatihan(jenis) {
+  const j = String(jenis || '').toLowerCase();
+  if (j === 'khusus') return 'Latihan Khusus TC / Tanding';
+  if (j === 'ujian') return 'Ujian Kenaikan Tingkat';
+  return 'Latihan Reguler Sabtu Malam';
+}
 
 // ─────────────────────────────────────────────
 // Inisialisasi
@@ -55,6 +95,28 @@ document.addEventListener('DOMContentLoaded', () => {
 
   formParentLogin.addEventListener('submit', handleParentLogin);
   btnLogoutParent.addEventListener('click', handleParentLogout);
+
+  if (btnRefreshParent) {
+    btnRefreshParent.addEventListener('click', async () => {
+      if (!parentAuth.idSiswa || !parentAuth.pin) return;
+      btnRefreshParent.disabled = true;
+      btnRefreshParent.textContent = 'Memperbarui...';
+      try {
+        await loadParentPortal(parentAuth.idSiswa, parentAuth.pin, false);
+      } finally {
+        btnRefreshParent.disabled = false;
+        btnRefreshParent.textContent = '🔄 Perbarui Data Terbaru';
+      }
+    });
+  }
+
+  parentFilterBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      currentParentFilter = btn.dataset.parentFilter || 'semua';
+      parentFilterBtns.forEach(b => b.classList.toggle('active', b === btn));
+      renderParentHistory();
+    });
+  });
 });
 
 // ─────────────────────────────────────────────
@@ -76,22 +138,23 @@ async function handleParentLogin(e) {
 
   loginParentAlert.style.display = 'none';
   btnSubmitParentLogin.disabled = true;
-  btnSubmitParentLogin.innerHTML = '<span class="spinner"></span> Memeriksa...';
+  btnSubmitParentLogin.innerHTML = '<span class="spinner"></span> Memeriksa data...';
 
   try {
     await loadParentPortal(idSiswa, pin, remember);
   } finally {
     btnSubmitParentLogin.disabled = false;
-    btnSubmitParentLogin.innerHTML = '<span>Lihat Kehadiran Anak</span>';
+    btnSubmitParentLogin.innerHTML = '<span>Lihat Catatan Latihan Anak</span>';
   }
 }
 
 function handleParentLogout() {
-  if (confirm('Keluar dari portal siswa?')) {
+  if (confirm('Keluar dari Portal Wali Murid?')) {
     localStorage.removeItem('parent_id_siswa');
     localStorage.removeItem('parent_pin');
     parentAuth.idSiswa = null;
     parentAuth.pin = null;
+    cachedParentData = null;
     showParentLogin();
   }
 }
@@ -142,6 +205,7 @@ async function loadParentPortal(idSiswa, pin, saveToStorage = false) {
 // ─────────────────────────────────────────────
 
 function renderParentPortal(data) {
+  cachedParentData = data;
   loginParentSection.classList.add('hidden');
   portalParentSection.classList.remove('hidden');
   parentHeaderProfile.classList.remove('hidden');
@@ -154,7 +218,7 @@ function renderParentPortal(data) {
   // Jika Siswa Nonaktif
   if (data.isNonaktif) {
     bannerNonaktif.style.display = 'block';
-    textPesanNonaktif.textContent = data.pesan || 'Siswa saat ini berstatus Nonaktif.';
+    textPesanNonaktif.textContent = data.pesan || 'Status keanggotaan ananda saat ini Nonaktif. Silakan hubungi pelatih untuk informasi lebih lanjut.';
     activeStudentContent.style.display = 'none';
     return;
   }
@@ -172,24 +236,53 @@ function renderParentPortal(data) {
     progressFillBar.style.width = `${percent}%`;
   } else {
     displayPercentText.textContent = '-';
-    displayHadirRatio.textContent = 'Belum ada sesi latihan umum';
+    displayHadirRatio.textContent = 'Belum ada jadwal latihan reguler';
     progressFillBar.style.width = '0%';
   }
 
   statHadirUmum.textContent = `${stat.hadirUmum} Kali`;
   statHadirKhusus.textContent = `${stat.hadirKhusus} Kali`;
 
-  // Riwayat Per Sesi
+  // Pemberitahuan Kas Belum Lunas (Tanpa Nominal Uang)
   const list = data.riwayat || [];
-  totalRiwayatCount.textContent = `${list.length} Sesi`;
+  const unpaidCount = list.filter(item => item.statusBayar === 'Belum').length;
+  if (parentUnpaidNotice && parentUnpaidNoticeText) {
+    if (unpaidCount > 0) {
+      parentUnpaidNotice.style.display = 'block';
+      parentUnpaidNoticeText.textContent = `Ada ${unpaidCount} sesi latihan dengan status kas Belum Lunas. Pembayaran dapat diserahkan langsung kepada pelatih saat latihan berikutnya.`;
+    } else {
+      parentUnpaidNotice.style.display = 'none';
+    }
+  }
+
+  renderParentHistory();
+}
+
+function renderParentHistory() {
+  const list = (cachedParentData && cachedParentData.riwayat) || [];
+  const filtered = list.filter(item => {
+    if (currentParentFilter === 'hadir') return item.statusHadir === 'Hadir';
+    if (currentParentFilter === 'belum') return item.statusBayar === 'Belum';
+    return true;
+  });
+
+  totalRiwayatCount.textContent = `${filtered.length} dari ${list.length} Sesi`;
 
   if (list.length === 0) {
     parentSessionList.innerHTML = '<p style="font-size: 0.85rem; color: var(--text-muted); text-align: center; padding: 16px 0;">Belum ada riwayat sesi latihan.</p>';
     return;
   }
 
+  if (filtered.length === 0) {
+    const emptyMsg = currentParentFilter === 'belum'
+      ? 'Alhamdulillah, semua kas latihan ananda sudah lunas!'
+      : 'Belum ada catatan kehadiran pada kategori ini.';
+    parentSessionList.innerHTML = `<p style="font-size: 0.85rem; color: var(--text-muted); text-align: center; padding: 16px 0;">${emptyMsg}</p>`;
+    return;
+  }
+
   parentSessionList.innerHTML = '';
-  list.forEach(item => {
+  filtered.forEach(item => {
     const el = document.createElement('div');
     el.className = 'parent-session-item';
 
@@ -206,21 +299,25 @@ function renderParentPortal(data) {
 
     let bayarBadge = '';
     if (item.statusBayar === 'Lunas') {
-      bayarBadge = '<span class="badge-paid" style="font-size: 0.72rem; padding: 2px 7px;">Iuran: Lunas ✓</span>';
+      bayarBadge = '<span class="badge-paid" style="font-size: 0.72rem; padding: 2px 7px;">Kas: Lunas ✓</span>';
     } else if (item.statusBayar === 'Belum') {
-      bayarBadge = '<span class="badge-unpaid" style="font-size: 0.72rem; padding: 2px 7px;">Iuran: Belum</span>';
+      bayarBadge = '<span class="badge-unpaid" style="font-size: 0.72rem; padding: 2px 7px;">Kas: Belum Lunas</span>';
     }
+
+    const isKhusus = item.jenis === 'Khusus';
+    const badgeCls = isKhusus ? 'badge-khusus' : 'badge-umum';
 
     el.innerHTML = `
       <div>
-        <div style="font-weight: 700; font-size: 0.9rem; color: var(--text);">
-          ${item.tanggal} <span style="font-size: 0.75rem; font-weight: 600; color: ${item.jenis === 'Khusus' ? 'var(--accent)' : 'var(--primary)'};">[${item.jenis}]</span>
+        <div style="font-weight: 800; font-size: 0.9rem; color: var(--text);">
+          ${escapeHtml(formatNamaLatihan(item.jenis))}
         </div>
-        <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 2px;">
-          Sesi: ${item.idSesi}
+        <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 3px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+          <span>📅 ${escapeHtml(formatTanggalIndo(item.tanggal))}</span>
+          <span class="session-badge ${badgeCls}" style="font-size: 0.68rem; padding: 1px 6px;">${escapeHtml(item.jenis)}</span>
         </div>
       </div>
-      <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 4px;">
+      <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0;">
         ${hadirBadge}
         ${bayarBadge}
       </div>
