@@ -139,10 +139,11 @@ function formatSheetSiswa(ss) {
   // Kolom teks → kiri
   sheet.getRange(2, 2, lastRow, 1).setHorizontalAlignment('left');   // Nama
   sheet.getRange(2, 3, lastRow, 1).setHorizontalAlignment('left');   // Panggilan
-  sheet.getRange(2, 5, lastRow, 1).setHorizontalAlignment('left');   // No HP
+  sheet.getRange(2, 5, lastRow, 1).setHorizontalAlignment('left').setNumberFormat('@'); // No HP (teks agar 0 di depan tidak hilang)
+  sheet.getRange(2, 6, lastRow, 1).setHorizontalAlignment('center').setNumberFormat('@'); // PIN Ortu (teks 4 digit)
 
-  // 8. Sembunyikan kolom PIN Ortu (kolom F=6) agar tidak mudah terlihat
-  sheet.hideColumns(6);
+  // 8. Pastikan kolom PIN Ortu (kolom F=6) TAMPIL agar pelatih mudah mengecek PIN siswa
+  sheet.showColumns(6);
 
   // 9. Conditional formatting kolom Status (H=8)
   var statusRange = sheet.getRange(2, 8, lastRow, 1);
@@ -325,9 +326,9 @@ function formatSheetAbsensi(ss) {
     .setAllowInvalid(false).build();
   sheet.getRange(2, 6, 1000, 1).setDataValidation(hadirRule);
 
-  // Validasi Status Bayar
+  // Validasi Status Bayar (sesuai nilai dari backend: Lunas / Belum / -)
   var bayarRule = SpreadsheetApp.newDataValidation()
-    .requireValueInList(['Lunas', 'Belum Lunas', 'Sebagian'], true)
+    .requireValueInList(['Lunas', 'Belum', '-'], true)
     .setAllowInvalid(false).build();
   sheet.getRange(2, 8, 1000, 1).setDataValidation(bayarRule);
 
@@ -348,9 +349,8 @@ function formatSheetAbsensi(ss) {
   // Conditional formatting Status Bayar
   var bayarRange = sheet.getRange(2, 8, lastRow, 1);
   clearConditionalFormatting(sheet, bayarRange);
-  applyStatusConditionalFormat(sheet, bayarRange, 'Lunas',       COLOR.hijauBg,  COLOR.hijauText);
-  applyStatusConditionalFormat(sheet, bayarRange, 'Belum Lunas', COLOR.merahBg,  COLOR.merahText);
-  applyStatusConditionalFormat(sheet, bayarRange, 'Sebagian',    COLOR.kuningBg, COLOR.kuningText);
+  applyStatusConditionalFormat(sheet, bayarRange, 'Lunas', COLOR.hijauBg, COLOR.hijauText);
+  applyStatusConditionalFormat(sheet, bayarRange, 'Belum', COLOR.merahBg, COLOR.merahText);
 
   applyZebraStriping(sheet, lastRow, totalCols);
 
