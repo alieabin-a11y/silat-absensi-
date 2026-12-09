@@ -1,7 +1,7 @@
 /**
- * app.js — Logika Frontend Pelatih Absensi Silat Putra Setia Rawa Bebek
- * Milestone 2 & 3: Login Pelatih, Sesi Aktif, Scan Kamera QR, Feedback, Cari Manual, Pembayaran Lunas,
- *                  Izin/Sakit Manual, Hapus Kehadiran, Tutup Sesi.
+ * app.js — Logika Frontend Pelatih PS. RaBek (Putra Setia Rawa Bebek)
+ * Login Pelatih, Sesi Aktif, Scan Kamera QR, Feedback, Cari Manual, Pembayaran Lunas,
+ * Izin/Sakit Manual, Hapus Kehadiran, Tutup Sesi.
  */
 
 // URL Backend Google Apps Script Web App
@@ -34,9 +34,7 @@ let currentRosterFilter = 'hadir'; // 'hadir' | 'belum' | 'semua'
 let cachedRevenueData = null; // Cache data pendapatan bulanan untuk Salin WA
 let supportsBulkMarkPaid = null; // Deteksi endpoint bulkMarkPaid pada backend
 
-// ─────────────────────────────────────────────
 // Audio & Vibration Feedback
-// ─────────────────────────────────────────────
 
 function playChime(type = 'success') {
   try {
@@ -66,18 +64,18 @@ function playChime(type = 'success') {
       gain2.connect(ctx.destination);
       osc2.start(now + 0.12);
       osc2.stop(now + 0.35);
-    } else if (type === 'duplicate') {
-      // Nada datar peringatan
+    } else if (type === 'duplicate' || type === 'neutral') {
+      // Nada datar peringatan / konfirmasi ringan
       const now = ctx.currentTime;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.frequency.setValueAtTime(440, now);
-      gain.gain.setValueAtTime(0.15, now);
-      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+      osc.frequency.setValueAtTime(type === 'neutral' ? 523.25 : 440, now);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start(now);
-      osc.stop(now + 0.25);
+      osc.stop(now + 0.2);
     } else {
       // Nada rendah error
       const now = ctx.currentTime;
@@ -106,19 +104,20 @@ function vibrate(pattern = [150]) {
 function showScanToast(type, title, desc, duration = 1800) {
   const container = document.getElementById('toastContainer');
   if (!container) return;
+  const safeType = ['success', 'duplicate', 'warning', 'info', 'error'].includes(type) ? type : 'info';
   const toast = document.createElement('div');
-  toast.className = `scan-toast ${type}`;
-  const iconSvg = type === 'success' 
-    ? '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>'
-    : (type === 'duplicate' 
-       ? '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>'
-       : '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>');
-  
+  toast.className = `scan-toast ${safeType}`;
+  const iconSvg = safeType === 'success'
+    ? '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>'
+    : (safeType === 'duplicate' || safeType === 'warning' || safeType === 'info'
+       ? '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>'
+       : '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>');
+
   toast.innerHTML = `
     <div class="scan-toast-icon">${iconSvg}</div>
     <div class="scan-toast-body">
-      <div class="scan-toast-title">${title}</div>
-      <div class="scan-toast-desc">${desc}</div>
+      <div class="scan-toast-title">${escapeHtml(title)}</div>
+      <div class="scan-toast-desc">${escapeHtml(desc)}</div>
     </div>
   `;
   container.appendChild(toast);
@@ -128,9 +127,7 @@ function showScanToast(type, title, desc, duration = 1800) {
   }, duration);
 }
 
-// ─────────────────────────────────────────────
 // API Call Helper
-// ─────────────────────────────────────────────
 
 async function apiRequest(action, params = {}) {
   const payload = {
@@ -148,9 +145,7 @@ async function apiRequest(action, params = {}) {
   return await response.json();
 }
 
-// ─────────────────────────────────────────────
 // DOM Elements
-// ─────────────────────────────────────────────
 
 const loginSection = document.getElementById('loginSection');
 const dashboardSection = document.getElementById('dashboardSection');
@@ -250,9 +245,7 @@ const sessionPickerList = document.getElementById('sessionPickerList');
 const btnPickerClose = document.getElementById('btnPickerClose');
 const btnPickerCreateSession = document.getElementById('btnPickerCreateSession');
 
-// ─────────────────────────────────────────────
 // Inisialisasi Aplikasi
-// ─────────────────────────────────────────────
 
 document.addEventListener('DOMContentLoaded', () => {
   if (currentUser.token && currentUser.nama) {
@@ -270,7 +263,7 @@ document.addEventListener('DOMContentLoaded', () => {
   inputManualSearch.addEventListener('input', handleManualSearch);
   if (btnCloseSession) btnCloseSession.addEventListener('click', handleCloseSession);
 
-  // M4 Event Listeners
+  // Navigasi Bottom Tab (delegasi tunggal untuk mencegah pemanggilan ganda)
   if (bottomNav) {
     bottomNav.addEventListener('click', (e) => {
       const btn = e.target.closest('.bottom-nav-item');
@@ -280,12 +273,6 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
   }
-  navTabs.forEach(tab => {
-    tab.addEventListener('click', (e) => {
-      e.preventDefault();
-      switchTab(tab.dataset.tab);
-    });
-  });
   rosterFilterBtns.forEach(btn => {
     btn.addEventListener('click', () => setRosterFilter(btn.dataset.rosterFilter));
   });
@@ -294,7 +281,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (inputMonthRevenue) inputMonthRevenue.addEventListener('change', () => loadRevenueMonth(inputMonthRevenue.value));
   if (btnCopyReportWA) btnCopyReportWA.addEventListener('click', copyRevenueReportWA);
   if (btnRefreshDebtors) btnRefreshDebtors.addEventListener('click', () => loadDebtors());
-  if (btnRefreshSessions) btnRefreshSessions.addEventListener('click', () => renderSessionsManage());
+  if (btnRefreshSessions) btnRefreshSessions.addEventListener('click', () => refreshSessionsFromServer());
   if (btnSaveSessionEdit) btnSaveSessionEdit.addEventListener('click', handleSaveSessionEdit);
   if (btnCancelSessionEdit) btnCancelSessionEdit.addEventListener('click', closeSessionEditModal);
   if (btnOpenCreateSessionModal) btnOpenCreateSessionModal.addEventListener('click', openCreateSessionModal);
@@ -322,7 +309,30 @@ document.addEventListener('DOMContentLoaded', () => {
         if (sid) selectSessionById(sid);
       }
     });
+    sessionPickerList.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const card = e.target.closest('[data-picker-session-id]');
+      if (card) {
+        e.preventDefault();
+        const sid = card.dataset.pickerSessionId;
+        if (sid) selectSessionById(sid);
+      }
+    });
   }
+
+  // Tutup modal yang sedang terbuka dengan tombol Escape
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (sessionPickerModal && !sessionPickerModal.classList.contains('hidden')) {
+      closeSessionPickerModal();
+    } else if (sessionModal && !sessionModal.classList.contains('hidden')) {
+      closeSessionEditModal();
+    } else if (createSessionModal && !createSessionModal.classList.contains('hidden')) {
+      closeCreateSessionModal();
+    } else if (scanModal && !scanModal.classList.contains('hidden')) {
+      resumeScanner();
+    }
+  });
 
   // Fast Scan & Flashlight
   if (btnFastScanToggle) {
@@ -343,8 +353,9 @@ function toggleFastScanMode() {
 function updateFastScanUI() {
   if (!btnFastScanToggle) return;
   btnFastScanToggle.classList.toggle('active', isFastScanMode);
+  btnFastScanToggle.setAttribute('aria-pressed', isFastScanMode ? 'true' : 'false');
   if (fastScanLabel) {
-    fastScanLabel.textContent = isFastScanMode ? 'Mode Cepat' : 'Mode Detail';
+    fastScanLabel.textContent = isFastScanMode ? 'Mode Kilat' : 'Mode Detail';
   }
 }
 
@@ -371,9 +382,7 @@ async function toggleFlashlight() {
   }
 }
 
-// ─────────────────────────────────────────────
 // Auth / Login
-// ─────────────────────────────────────────────
 
 function showLogin() {
   loginSection.classList.remove('hidden');
@@ -413,23 +422,25 @@ async function handleLogin(e) {
     loginAlert.style.display = 'block';
   } finally {
     btnLogin.disabled = false;
-    btnLogin.innerHTML = '<span>Masuk Dashboard</span>';
+    btnLogin.innerHTML = '<span>Buka Dashboard Absensi</span>';
   }
+}
+
+function clearCoachSession() {
+  localStorage.removeItem('coach_token');
+  localStorage.removeItem('coach_nama');
+  currentUser.token = null;
+  currentUser.nama = null;
+  showLogin();
 }
 
 function handleLogout() {
   if (confirm('Keluar dari aplikasi absensi pelatih?')) {
-    localStorage.removeItem('coach_token');
-    localStorage.removeItem('coach_nama');
-    currentUser.token = null;
-    currentUser.nama = null;
-    showLogin();
+    clearCoachSession();
   }
 }
 
-// ─────────────────────────────────────────────
 // Dashboard & Bootstrap
-// ─────────────────────────────────────────────
 
 async function initDashboard() {
   loginSection.classList.add('hidden');
@@ -446,7 +457,7 @@ async function initDashboard() {
     if (!res.ok) {
       if (res.code === 'unauthorized') {
         showScanToast('error', 'Sesi Masuk Berakhir', 'Sesi login telah berakhir. Silakan masuk kembali.', 3000);
-        handleLogout();
+        clearCoachSession();
         return;
       }
       sessionTitle.textContent = 'Gagal memuat data: ' + res.message;
@@ -525,9 +536,9 @@ function renderSessionInfo() {
   const tgl = s.tglEfektif || s.tglRencana || '-';
   const isToday = tgl === appData.today;
   const statusHuman = isToday
-    ? '<span style="color: #2E7D32; font-weight: 700;">• Sedang Berlangsung Hari Ini</span>'
+    ? '<span style="color: var(--success); font-weight: 700;">• Sedang Berlangsung Hari Ini</span>'
     : (tgl > appData.today
-      ? '<span style="color: #8A6D0B; font-weight: 700;">• Jadwal Mendatang</span>'
+      ? '<span style="color: #785B00; font-weight: 700;">• Jadwal Mendatang</span>'
       : `<span style="color: var(--text-muted);">• Sesi Lalu (${s.statusSesi === 'Terlaksana' ? 'Terlaksana' : 'Arsip'})</span>`);
 
   sessionMeta.innerHTML = `📅 <strong>${formatTanggalIndo(tgl)}</strong> ${statusHuman}`;
@@ -724,9 +735,7 @@ function handleSessionChange(e) {
   }
 }
 
-// ─────────────────────────────────────────────
 // Kamera & Scanner QR
-// ─────────────────────────────────────────────
 
 async function startCamera() {
   if (isScannerRunning) return;
@@ -894,9 +903,7 @@ function onScanSuccess(decodedText, decodedResult) {
   processScan(scannedText);
 }
 
-// ─────────────────────────────────────────────
 // Logika Pemrosesan Scan
-// ─────────────────────────────────────────────
 
 async function processScan(idSiswa, confirm = false) {
   if (isProcessingScan) return; // Cegah double submit dari frontend
@@ -1140,9 +1147,7 @@ function handleScanResult(res, idSiswa) {
   );
 }
 
-// ─────────────────────────────────────────────
 // Feedback UI Card & Pembayaran
-// ─────────────────────────────────────────────
 
 function showFeedback(type, title, desc, actions = []) {
   feedbackCard.style.display = 'block';
@@ -1208,9 +1213,7 @@ function promptMarkPaid(idSesi, idSiswa, nama, isPaid) {
   }
 }
 
-// ─────────────────────────────────────────────
 // Manual Search Siswa
-// ─────────────────────────────────────────────
 
 function handleManualSearch(e) {
   const query = e.target.value.trim().toLowerCase();
@@ -1263,9 +1266,7 @@ function handleManualSearch(e) {
   studentSearchResults.style.display = 'block';
 }
 
-// ─────────────────────────────────────────────
 // Riwayat Kehadiran Sesi & Filter Roster
-// ─────────────────────────────────────────────
 
 function escapeHtml(str) {
   return String(str || '')
@@ -1467,9 +1468,7 @@ function renderAttendanceList() {
   });
 }
 
-// ─────────────────────────────────────────────
 // M3: Opsi Kehadiran Manual (Hadir/Izin/Sakit)
-// ─────────────────────────────────────────────
 
 function showAttendanceOptions(siswa) {
   if (!appData.sesiAktif) {
@@ -1540,9 +1539,7 @@ async function submitSetAttendance(idSiswa, statusHadir, namaDisplay) {
   resumeScanner();
 }
 
-// ─────────────────────────────────────────────
 // M3: Hapus Kehadiran
-// ─────────────────────────────────────────────
 
 function promptDeleteAttendance(idSesi, idSiswa, nama) {
   openScanModal(
@@ -1588,9 +1585,7 @@ async function submitDeleteAttendance(idSesi, idSiswa, namaDisplay) {
   }
 }
 
-// ─────────────────────────────────────────────
 // M3: Tutup Sesi
-// ─────────────────────────────────────────────
 
 async function handleCloseSession() {
   if (!appData.sesiAktif) {
@@ -1636,9 +1631,7 @@ async function handleCloseSession() {
   }
 }
 
-// ─────────────────────────────────────────────
 // M4: Navigasi Tab
-// ─────────────────────────────────────────────
 
 function switchTab(tabId) {
   if (!tabId) return;
@@ -1670,9 +1663,7 @@ function switchTab(tabId) {
   }
 }
 
-// ─────────────────────────────────────────────
 // M4: Pendapatan & Rekap Bulanan
-// ─────────────────────────────────────────────
 
 async function loadRevenueMonth(month) {
   if (!month) {
@@ -1771,6 +1762,17 @@ async function copyRevenueReportWA() {
   }
 }
 
+function formatTanggalPendekIndo(ymd) {
+  if (!ymd) return '-';
+  const parts = String(ymd).split('-');
+  if (parts.length < 3) return ymd;
+  const bulanPendek = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const mIdx = parseInt(parts[1], 10) - 1;
+  const d = parseInt(parts[2], 10);
+  if (isNaN(mIdx) || isNaN(d) || !bulanPendek[mIdx]) return ymd;
+  return `${d} ${bulanPendek[mIdx]}`;
+}
+
 function renderRevenueData(data, month) {
   cachedRevenueData = {
     bulan: month || (inputMonthRevenue ? inputMonthRevenue.value : ''),
@@ -1798,11 +1800,12 @@ function renderRevenueData(data, month) {
   tableRevenuePerSesiBody.innerHTML = '';
   data.perSesi.forEach(s => {
     const tr = document.createElement('tr');
-    const badgeColor = s.jenis === 'Khusus' ? 'color: #8A6D0B;' : 'color: var(--primary);';
+    const badgeColor = s.jenis === 'Khusus' ? 'color: #785B00;' : 'color: var(--primary);';
     const statusLabel = s.statusSesi === 'Terlaksana' ? '✓' : s.statusSesi === 'Batal' ? '✕' : '';
+    const labelJenis = s.jenis === 'Khusus' ? 'Khusus TC' : (s.jenis === 'Ujian' ? 'Ujian' : 'Reguler');
     tr.innerHTML = `
-      <td><strong style="${badgeColor}">[${escapeHtml(s.jenis.substring(0, 1))}]</strong> ${escapeHtml(s.idSesi)} <span style="font-size: 0.7rem; color: var(--text-muted);">${statusLabel}</span></td>
-      <td>${escapeHtml((s.tanggal || '').substring(5))}</td>
+      <td><strong style="${badgeColor}">${escapeHtml(labelJenis)}</strong> <span style="font-size: 0.72rem; color: var(--text-muted);">${statusLabel}</span></td>
+      <td>${escapeHtml(formatTanggalPendekIndo(s.tanggal))}</td>
       <td><strong>${s.jumlahHadir}</strong></td>
       <td class="text-success" style="font-weight: 600;">Rp${s.diterima.toLocaleString('id-ID')}</td>
       <td class="${s.piutang > 0 ? 'text-danger' : 'text-muted'}" style="font-weight: 600;">Rp${s.piutang.toLocaleString('id-ID')}</td>
@@ -1811,9 +1814,7 @@ function renderRevenueData(data, month) {
   });
 }
 
-// ─────────────────────────────────────────────
 // M4: Daftar Tunggakan Siswa
-// ─────────────────────────────────────────────
 
 function formatWaPhone(rawPhone) {
   let digits = String(rawPhone || '').replace(/\D/g, '');
@@ -1905,8 +1906,9 @@ function renderDebtorsList(data) {
       row.className = 'debtor-session-item';
       row.innerHTML = `
         <div style="padding-right: 8px;">
-          <strong>${escapeHtml(item.idSesi)}</strong> (${escapeHtml(item.tanggal)})
-          <div style="font-size: 0.75rem; color: var(--text-muted);">${escapeHtml(item.jenis)} • Tarif: Rp${item.tarif.toLocaleString('id-ID')} • Dibayar: Rp${item.jumlahDibayar.toLocaleString('id-ID')}</div>
+          <strong>${escapeHtml(formatNamaLatihan(item.jenis))}</strong>
+          <div style="font-size: 0.78rem; color: var(--text);">${escapeHtml(formatTanggalIndo(item.tanggal))}</div>
+          <div style="font-size: 0.75rem; color: var(--text-muted);">Tarif: Rp${item.tarif.toLocaleString('id-ID')} • Dibayar: Rp${item.jumlahDibayar.toLocaleString('id-ID')}</div>
         </div>
         <div style="text-align: right; flex-shrink: 0;">
           <div style="font-weight: 700; color: var(--danger); margin-bottom: 6px;">Sisa Rp${item.sisa.toLocaleString('id-ID')}</div>
@@ -2040,13 +2042,40 @@ async function payAllDebtorSessions(debtor, btnEl) {
   }
 }
 
-// ─────────────────────────────────────────────
-// M4: Kelola Sesi Latihan
-// ─────────────────────────────────────────────
+// Kelola Sesi Latihan
+
+async function refreshSessionsFromServer() {
+  if (btnRefreshSessions) btnRefreshSessions.disabled = true;
+  sessionsManageList.innerHTML = '<p style="font-size: 0.85rem; color: var(--text-muted); text-align: center; padding: 12px 0;">Memperbarui jadwal dari server...</p>';
+  try {
+    const res = await apiRequest('bootstrap');
+    if (res.ok && res.data) {
+      appData.sesi = res.data.sesi || [];
+      if (appData.sesiAktif) {
+        const updatedAktif = appData.sesi.find(x => x.idSesi === appData.sesiAktif.idSesi);
+        if (updatedAktif) {
+          appData.sesiAktif = updatedAktif;
+          renderSessionInfo();
+        }
+      }
+      populateSessionDropdown();
+      renderSessionsManage();
+      showScanToast('success', 'Jadwal Diperbarui', 'Daftar jadwal latihan berhasil dimuat ulang.');
+    } else {
+      renderSessionsManage();
+      showScanToast('error', 'Gagal Memperbarui', res.message || 'Gagal memuat jadwal dari server.');
+    }
+  } catch (err) {
+    renderSessionsManage();
+    showScanToast('error', 'Koneksi Error', 'Gagal menghubungi server untuk memperbarui jadwal.');
+  } finally {
+    if (btnRefreshSessions) btnRefreshSessions.disabled = false;
+  }
+}
 
 function renderSessionsManage() {
   if (!appData.sesi || appData.sesi.length === 0) {
-    sessionsManageList.innerHTML = '<p style="font-size: 0.85rem; color: var(--text-muted); text-align: center; padding: 12px 0;">Tidak ada data sesi.</p>';
+    sessionsManageList.innerHTML = '<p style="font-size: 0.85rem; color: var(--text-muted); text-align: center; padding: 12px 0;">Belum ada jadwal latihan.</p>';
     return;
   }
 
@@ -2061,19 +2090,19 @@ function renderSessionsManage() {
     item.innerHTML = `
       <div class="session-manage-header">
         <div>
-          <strong style="color: var(--primary); font-size: 0.95rem;">${formatNamaLatihan(s.jenis)}</strong>
-          <div style="font-size: 0.75rem; color: var(--text-muted);">${s.idSesi}</div>
+          <strong style="color: var(--primary); font-size: 0.95rem;">${escapeHtml(formatNamaLatihan(s.jenis))}</strong>
+          <div style="font-size: 0.75rem; color: var(--text-muted);">${escapeHtml(s.idSesi)}</div>
         </div>
-        <span class="${statusClass}" style="font-size: 0.75rem; padding: 3px 8px;">${s.statusSesi}</span>
+        <span class="${statusClass}" style="font-size: 0.75rem; padding: 3px 8px;">${escapeHtml(s.statusSesi)}</span>
       </div>
       <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 8px;">
-        <div>Rencana: <strong>${formatTanggalIndo(s.tglRencana)}</strong></div>
-        <div>Aktual: ${s.tglAktual ? `<strong>${formatTanggalIndo(s.tglAktual)}</strong>` : '(Sesuai rencana)'}</div>
-        ${s.keterangan ? `<div style="color: var(--text); margin-top: 2px;">Ket: ${s.keterangan}</div>` : ''}
+        <div>Rencana: <strong>${escapeHtml(formatTanggalIndo(s.tglRencana))}</strong></div>
+        <div>Aktual: ${s.tglAktual ? `<strong>${escapeHtml(formatTanggalIndo(s.tglAktual))}</strong>` : '(Sesuai rencana)'}</div>
+        ${s.keterangan ? `<div style="color: var(--text); margin-top: 2px;">Ket: ${escapeHtml(s.keterangan)}</div>` : ''}
       </div>
-      <button class="btn btn-secondary btn-sm" style="width: 100%; font-size: 0.85rem;">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
-        <span>✏️ Ubah Jadwal / Status Latihan</span>
+      <button type="button" class="btn btn-secondary btn-sm" style="width: 100%; font-size: 0.85rem;">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+        <span>Ubah Jadwal / Status Latihan</span>
       </button>
     `;
     item.querySelector('button').addEventListener('click', () => {
@@ -2124,7 +2153,7 @@ async function handleSaveSessionEdit() {
       }
       closeSessionEditModal();
       renderSessionsManage();
-      showFeedback('success', 'Sesi Diperbarui', `Sesi ${idSesi} berhasil diupdate.`);
+      showFeedback('success', 'Jadwal Diperbarui', `${formatNamaLatihan(res.data.sesi.jenis)} (${formatTanggalIndo(res.data.sesi.tglEfektif || res.data.sesi.tglRencana)}) berhasil disimpan.`);
     } else {
       showScanToast('error', 'Gagal Simpan', res.message || 'Gagal menyimpan perubahan jadwal latihan.');
     }
@@ -2132,13 +2161,11 @@ async function handleSaveSessionEdit() {
     showScanToast('error', 'Koneksi Terputus', 'Koneksi internet bermasalah saat memperbarui jadwal.');
   } finally {
     btnSaveSessionEdit.disabled = false;
-    btnSaveSessionEdit.textContent = 'Simpan Perubahan';
+    btnSaveSessionEdit.textContent = 'Simpan Jadwal Baru';
   }
 }
 
-// ─────────────────────────────────────────────
 // Buat Sesi Baru (Create Session)
-// ─────────────────────────────────────────────
 
 function openCreateSessionModal() {
   const now = new Date();
@@ -2215,7 +2242,7 @@ async function handleSaveNewSession() {
       renderSessionsManage();
 
       closeCreateSessionModal();
-      showFeedback('success', 'Sesi Baru Dibuat', `Sesi ${newSesi.idSesi} (${newSesi.jenis}) berhasil ditambahkan ke jadwal.`);
+      showFeedback('success', 'Jadwal Baru Dibuat', `${formatNamaLatihan(newSesi.jenis)} (${formatTanggalIndo(newSesi.tglEfektif || newSesi.tglRencana)}) berhasil ditambahkan.`);
     } else {
       showScanToast('error', 'Gagal Buat Jadwal', res.message || 'Gagal membuat jadwal latihan baru.');
     }
@@ -2223,7 +2250,7 @@ async function handleSaveNewSession() {
     showScanToast('error', 'Koneksi Terputus', 'Koneksi internet bermasalah saat membuat jadwal baru.');
   } finally {
     btnSaveNewSession.disabled = false;
-    btnSaveNewSession.textContent = 'Simpan Sesi';
+    btnSaveNewSession.textContent = 'Jadwalkan Sekarang';
   }
 }
 

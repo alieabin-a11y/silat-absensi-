@@ -1,5 +1,5 @@
-// Service Worker - Absensi Silat Putra Setia
-const CACHE_NAME = 'silat-ps-v6';
+// Service Worker - PS. RaBek (Absensi Silat Putra Setia)
+const CACHE_NAME = 'ps-rabek-v7';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ const STATIC_ASSETS = [
   './css/style.css',
   './js/app.js',
   './js/ortu.js',
+  './js/pwa.js',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',

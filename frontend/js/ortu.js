@@ -1,8 +1,7 @@
 /**
- * ortu.js — Logika Portal Orang Tua & Siswa
- * Proyek: Absensi Silat Putra Setia Rawa Bebek
+ * ortu.js — Logika Portal Wali Murid PS. RaBek (Putra Setia Rawa Bebek)
  *
- * M5: Login ID + PIN, Riwayat Kehadiran, Persentase Kehadiran.
+ * Login ID + PIN, Riwayat Kehadiran, Persentase Kehadiran.
  * ATURAN KEAMANAN: Bebas dari segala bentuk nominal uang!
  */
 
@@ -48,9 +47,7 @@ const totalRiwayatCount = document.getElementById('totalRiwayatCount');
 const parentSessionList = document.getElementById('parentSessionList');
 const parentFilterBtns = document.querySelectorAll('[data-parent-filter]');
 
-// ─────────────────────────────────────────────
 // Helpers
-// ─────────────────────────────────────────────
 
 function escapeHtml(str) {
   return String(str || '')
@@ -82,9 +79,7 @@ function formatNamaLatihan(jenis) {
   return 'Latihan Reguler Sabtu Malam';
 }
 
-// ─────────────────────────────────────────────
 // Inisialisasi
-// ─────────────────────────────────────────────
 
 document.addEventListener('DOMContentLoaded', () => {
   if (parentAuth.idSiswa && parentAuth.pin) {
@@ -113,15 +108,17 @@ document.addEventListener('DOMContentLoaded', () => {
   parentFilterBtns.forEach(btn => {
     btn.addEventListener('click', () => {
       currentParentFilter = btn.dataset.parentFilter || 'semua';
-      parentFilterBtns.forEach(b => b.classList.toggle('active', b === btn));
+      parentFilterBtns.forEach(b => {
+        const isSelected = b === btn;
+        b.classList.toggle('active', isSelected);
+        b.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+      });
       renderParentHistory();
     });
   });
 });
 
-// ─────────────────────────────────────────────
 // Auth / Login
-// ─────────────────────────────────────────────
 
 function showParentLogin() {
   loginParentSection.classList.remove('hidden');
@@ -159,9 +156,7 @@ function handleParentLogout() {
   }
 }
 
-// ─────────────────────────────────────────────
 // Muat Data Portal
-// ─────────────────────────────────────────────
 
 async function loadParentPortal(idSiswa, pin, saveToStorage = false) {
   try {
@@ -200,9 +195,7 @@ async function loadParentPortal(idSiswa, pin, saveToStorage = false) {
   }
 }
 
-// ─────────────────────────────────────────────
 // Render Tampilan Dashboard
-// ─────────────────────────────────────────────
 
 function renderParentPortal(data) {
   cachedParentData = data;

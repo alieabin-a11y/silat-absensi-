@@ -1,4 +1,4 @@
-/* style.css — Absensi Silat Putra Setia Rawa Bebek */
+/* style.css — PS. RaBek (Absensi Silat Putra Setia Rawa Bebek) */
 /* Palet Warna Resmi: Deep Maroon & Warm Gold */
 :root {
   --primary: #7B1317;
@@ -11,15 +11,15 @@
   --bg: #F8F9FA;
   --card-bg: #FFFFFF;
   --text: #212529;
-  --text-muted: #6C757D;
+  --text-muted: #525860;
   --border: #DEE2E6;
 
   /* Status Colors */
   --success: #2E7D32;
   --success-bg: #E8F5E9;
-  --warning: #F57F17;
+  --warning: #9A3412;
   --warning-bg: #FFFDE7;
-  --caution: #E65100;
+  --caution: #B43D00;
   --caution-bg: #FFF3E0;
   --danger: #C62828;
   --danger-bg: #FFEBEE;
@@ -44,12 +44,13 @@ body {
   background-color: var(--bg);
   color: var(--text);
   line-height: 1.5;
-  min-width: 360px;
+  min-width: 0;
+  overflow-x: clip;
   padding-bottom: 84px;
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
 
@@ -147,14 +148,19 @@ label {
   border: 2px solid var(--border);
   border-radius: var(--radius-sm);
   font-size: 1rem;
-  outline: none;
   background-color: #fff;
   transition: border-color 0.2s, box-shadow 0.2s;
 }
 
 .form-control:focus {
+  outline: none;
   border-color: var(--primary);
   box-shadow: 0 0 0 3px var(--primary-glow);
+}
+
+.form-control:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
 }
 
 /* Buttons (Touch-friendly >= 44px-48px) */
@@ -367,8 +373,13 @@ label {
   pointer-events: auto;
 }
 
-.scan-toast.duplicate {
+.scan-toast.duplicate,
+.scan-toast.warning {
   border-left-color: var(--warning);
+}
+
+.scan-toast.info {
+  border-left-color: var(--primary);
 }
 
 .scan-toast.error {
@@ -387,9 +398,15 @@ label {
   flex-shrink: 0;
 }
 
-.scan-toast.duplicate .scan-toast-icon {
+.scan-toast.duplicate .scan-toast-icon,
+.scan-toast.warning .scan-toast-icon {
   background: var(--warning-bg);
   color: var(--warning);
+}
+
+.scan-toast.info .scan-toast-icon {
+  background: var(--primary-light);
+  color: var(--primary);
 }
 
 .scan-toast.error .scan-toast-icon {
@@ -446,7 +463,7 @@ label {
 .feedback-duplicate {
   background-color: var(--warning-bg);
   border: 2px solid var(--warning);
-  color: #e65100;
+  color: #9A3412;
 }
 
 .feedback-warning {
@@ -1095,9 +1112,7 @@ label {
   margin-bottom: 6px;
 }
 
-/* ─────────────────────────────────────────────
-   Portal Orang Tua Styles
-   ───────────────────────────────────────────── */
+/* Portal Wali Murid Styles */
 
 .child-profile-card {
   text-align: center;
@@ -1199,13 +1214,13 @@ label {
 
 .badge-sakit {
   background: #fff3e0;
-  color: #e65100;
+  color: #B43D00;
   border: 1px solid #ffe0b2;
 }
 
 .badge-absent {
   background: #f1f3f5;
-  color: #6c757d;
+  color: var(--text-muted);
   border: 1px solid #dee2e6;
 }
 

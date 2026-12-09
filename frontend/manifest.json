@@ -1,11 +1,11 @@
 {
-  "name": "Absensi Silat Putra Setia",
-  "short_name": "Silat PS",
-  "description": "Aplikasi Absensi & Portal Siswa Perguruan Pencak Silat Putra Setia Rawa Bebek",
+  "name": "PS. RaBek — Absensi Silat",
+  "short_name": "PS. RaBek",
+  "description": "Aplikasi Absensi & Portal Wali Murid Perguruan Pencak Silat Putra Setia Rawa Bebek",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0B1120",
+  "background_color": "#5A0D10",
   "theme_color": "#5A0D10",
   "orientation": "portrait",
   "icons": [
