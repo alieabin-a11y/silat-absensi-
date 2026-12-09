@@ -1,5 +1,5 @@
 // Service Worker - PS. RaBek (Absensi Silat Putra Setia)
-const CACHE_NAME = 'ps-rabek-v10';
+const CACHE_NAME = 'ps-rabek-v11';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -10,7 +10,7 @@ const STATIC_ASSETS = [
   './js/ortu.js',
   './js/pwa.js',
   './manifest.json',
-  './img/logo-ps.png',
+  './img/logo.jpg',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',
