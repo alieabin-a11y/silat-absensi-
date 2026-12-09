@@ -87,12 +87,14 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
 }
 
 .brand {
   display: flex;
   align-items: center;
   gap: 12px;
+  min-width: 0;
 }
 
 .brand-logo {
@@ -116,6 +118,30 @@ body {
   font-size: 0.75rem;
   color: var(--text-muted);
   font-weight: 500;
+}
+
+.header-profile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.header-profile-name {
+  font-weight: 700;
+  font-size: 0.85rem;
+  color: var(--primary);
+  max-width: 96px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.header-logout-btn {
+  padding: 6px 10px;
+  font-size: 0.8rem;
+  min-height: 44px;
+  white-space: nowrap;
 }
 
 /* Card */
@@ -161,6 +187,13 @@ label {
 .form-control:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 1px;
+}
+
+input::placeholder,
+textarea::placeholder {
+  text-transform: none;
+  color: #6c757d;
+  opacity: 1;
 }
 
 /* Buttons (Touch-friendly >= 44px-48px) */
@@ -292,23 +325,61 @@ label {
 /* Scanner Container */
 .scanner-card {
   position: relative;
-  overflow: hidden;
+  overflow: visible;
   padding: 14px;
 }
 
 .scanner-toolbar {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
   margin-bottom: 12px;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 10px;
 }
 
 .scanner-actions {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
+  width: 100%;
+}
+
+.scanner-actions > * {
+  width: 100%;
+  justify-content: center;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 6px 10px;
+}
+
+.flashlight-toggle.active {
+  background: var(--accent-light);
+  border-color: var(--accent-hover);
+  color: #5c4600;
+}
+
+.scanner-cam-btn {
+  border-radius: 20px;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.card-header-row {
+  display: flex;
+  justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.card-header-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
 #reader {
@@ -510,6 +581,7 @@ label {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
   cursor: pointer;
   min-height: 48px;
 }
@@ -767,14 +839,15 @@ label {
   flex: 1;
   border: none;
   background: transparent;
-  padding: 8px 4px;
-  font-size: 0.8rem;
+  padding: 6px 4px;
+  font-size: 0.78rem;
   font-weight: 700;
   color: var(--text-muted);
   border-radius: 6px;
   cursor: pointer;
   transition: all 0.2s;
   min-height: 44px;
+  white-space: nowrap;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -792,6 +865,8 @@ label {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
   padding: 12px 14px;
   background: #ffffff;
   border: 1px solid var(--border);
@@ -985,6 +1060,8 @@ label {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   padding: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .stat-box-title {
@@ -997,9 +1074,10 @@ label {
 }
 
 .stat-box-value {
-  font-size: 1.15rem;
+  font-size: clamp(0.95rem, 4vw, 1.15rem);
   font-weight: 800;
   color: var(--text);
+  line-height: 1.25;
 }
 
 .stat-box-value.text-primary {
@@ -1035,6 +1113,11 @@ label {
   text-align: left;
 }
 
+.data-table th:nth-child(n+2),
+.data-table td:nth-child(n+2) {
+  white-space: nowrap;
+}
+
 .data-table th {
   background: #f1f3f5;
   color: var(--text-muted);
@@ -1065,6 +1148,8 @@ label {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
+  gap: 8px;
+  flex-wrap: wrap;
   margin-bottom: 8px;
 }
 
@@ -1084,12 +1169,16 @@ label {
   font-weight: 800;
   color: var(--danger);
   text-align: right;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .debtor-session-item {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
   padding: 8px 0;
   border-top: 1px dashed var(--border);
   font-size: 0.82rem;
@@ -1109,6 +1198,8 @@ label {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
   margin-bottom: 6px;
 }
 
@@ -1228,6 +1319,7 @@ label {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 10px;
   padding: 14px;
   background: #ffffff;
   border: 1px solid var(--border);
@@ -1244,6 +1336,9 @@ label {
   gap: 8px;
   width: 100%;
   min-height: 48px;
+  padding: 10px 14px;
+  text-align: center;
+  line-height: 1.3;
   background: #146C43;
   color: #ffffff;
   border-radius: var(--radius-sm);
@@ -1266,9 +1361,30 @@ label {
   width: 20px;
   height: 20px;
   fill: currentColor;
+  flex-shrink: 0;
 }
 
 /* Smart Session Selector Modal & Cards */
+.session-picker-dialog {
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  padding: 18px 14px;
+}
+
+.session-picker-list {
+  text-align: left;
+  overflow-y: auto;
+  flex: 1;
+  padding: 12px 2px;
+}
+
+.session-picker-footer {
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--border);
+}
 .session-picker-group {
   margin-bottom: 16px;
 }
@@ -1311,6 +1427,7 @@ label {
 }
 .session-picker-info {
   flex: 1;
+  min-width: 0;
 }
 .session-picker-name {
   font-size: 0.95rem;
@@ -1380,7 +1497,8 @@ label {
 .filter-row .form-control {
   min-height: 44px;
   padding: 8px 12px;
-  font-size: 0.88rem;
+  font-size: 1rem;
+  min-width: 0;
   flex: 1 1 140px;
 }
 
@@ -1389,6 +1507,81 @@ label {
   height: 15px;
   flex-shrink: 0;
   vertical-align: -2px;
+}
+
+@media (max-width: 420px) {
+  .container {
+    padding: 12px;
+  }
+  .app-header {
+    padding: 10px 12px;
+  }
+  .brand {
+    gap: 8px;
+  }
+  .brand-logo {
+    width: 38px;
+    height: 38px;
+  }
+  .brand-title {
+    font-size: 1.05rem;
+  }
+  .header-profile-name {
+    max-width: 74px;
+    font-size: 0.8rem;
+  }
+  .card {
+    padding: 14px;
+    margin-bottom: 12px;
+  }
+  .modal-overlay {
+    padding: 12px;
+  }
+  .modal-dialog {
+    padding: 18px 14px;
+  }
+  .child-profile-card {
+    padding: 20px 14px;
+  }
+  .attendance-progress-card {
+    padding: 14px;
+  }
+  .attendance-percent-number {
+    font-size: 2rem;
+  }
+  .stat-box {
+    padding: 10px;
+  }
+  .card-header-controls {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .card-header-controls .form-control,
+  .card-header-controls .btn-primary {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 380px) {
+  .session-picker-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .session-picker-btn {
+    width: 100%;
+    text-align: center;
+  }
+  .debtor-session-item {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .debtor-session-actions {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

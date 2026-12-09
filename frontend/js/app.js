@@ -174,6 +174,7 @@ const fastScanLabel = document.getElementById('fastScanLabel');
 const btnAutoPaidToggle = document.getElementById('btnAutoPaidToggle');
 const autoPaidLabel = document.getElementById('autoPaidLabel');
 const btnFlashlight = document.getElementById('btnFlashlight');
+const flashlightLabel = document.getElementById('flashlightLabel');
 const sessionLockedNotice = document.getElementById('sessionLockedNotice');
 const btnLockedSwitchSession = document.getElementById('btnLockedSwitchSession');
 
@@ -412,16 +413,20 @@ async function toggleFlashlight() {
     });
     if (btnFlashlight) {
       btnFlashlight.classList.toggle('active', isTorchOn);
-      btnFlashlight.style.backgroundColor = isTorchOn ? 'var(--accent)' : '';
-      btnFlashlight.style.color = isTorchOn ? '#212529' : '';
+      btnFlashlight.setAttribute('aria-pressed', isTorchOn ? 'true' : 'false');
+    }
+    if (flashlightLabel) {
+      flashlightLabel.textContent = isTorchOn ? 'Senter: ON' : 'Senter';
     }
   } catch (err) {
     console.warn('Senter tidak didukung pada kamera/browser ini:', err);
     isTorchOn = false;
     if (btnFlashlight) {
       btnFlashlight.classList.remove('active');
-      btnFlashlight.style.backgroundColor = '';
-      btnFlashlight.style.color = '';
+      btnFlashlight.setAttribute('aria-pressed', 'false');
+    }
+    if (flashlightLabel) {
+      flashlightLabel.textContent = 'Senter';
     }
   }
 }
@@ -790,9 +795,10 @@ async function startCamera() {
       html5QrCode = new Html5Qrcode('reader');
     }
 
+    const qrBoxSize = Math.max(180, Math.min(240, Math.floor(Math.min((window.innerWidth || 360) - 64, 380) * 0.72)));
     const config = {
       fps: 10,
-      qrbox: { width: 250, height: 250 },
+      qrbox: { width: qrBoxSize, height: qrBoxSize },
       aspectRatio: 1.0
     };
 
@@ -827,9 +833,10 @@ async function startCamera() {
 
     // Coba fallback dengan generic constraint jika perangkat tertentu rewel
     try {
+      const qrBoxSize = Math.max(180, Math.min(240, Math.floor(Math.min((window.innerWidth || 360) - 64, 380) * 0.72)));
       await html5QrCode.start(
         { facingMode: 'user' },
-        { fps: 10, qrbox: { width: 250, height: 250 } },
+        { fps: 10, qrbox: { width: qrBoxSize, height: qrBoxSize } },
         onScanSuccess,
         onScanFailure
       );
@@ -842,15 +849,28 @@ async function startCamera() {
   }
 }
 
+function resetFlashlightState() {
+  isTorchOn = false;
+  if (btnFlashlight) {
+    btnFlashlight.classList.remove('active');
+    btnFlashlight.setAttribute('aria-pressed', 'false');
+  }
+  if (flashlightLabel) {
+    flashlightLabel.textContent = 'Senter';
+  }
+}
+
 function stopCamera() {
   if (html5QrCode && isScannerRunning) {
     html5QrCode.stop().then(() => {
       isScannerRunning = false;
       btnToggleCamera.textContent = 'Nyalakan Kamera';
+      resetFlashlightState();
     }).catch(err => {
       console.error('Gagal stop kamera', err);
       isScannerRunning = false;
       btnToggleCamera.textContent = 'Nyalakan Kamera';
+      resetFlashlightState();
     });
   }
 }
@@ -1342,11 +1362,11 @@ function handleManualSearch(e) {
     const item = document.createElement('div');
     item.className = 'student-item';
     item.innerHTML = `
-      <div>
+      <div style="flex: 1; min-width: 0; padding-right: 8px;">
         <strong>${escapeHtml(s.nama)}</strong> ${s.panggilan ? `(${escapeHtml(s.panggilan)})` : ''}
         <div style="font-size: 0.8rem; color: var(--text-muted);">${escapeHtml(s.idSiswa)} • ${escapeHtml(s.status)}</div>
       </div>
-      <button class="btn btn-primary btn-sm" style="width: auto;" aria-label="Tandai hadir ${escapeHtml(s.nama)}">Hadir</button>
+      <button class="btn btn-primary btn-sm" style="width: auto; flex-shrink: 0;" aria-label="Tandai hadir ${escapeHtml(s.nama)}">Hadir</button>
     `;
     // Tombol Hadir: langsung proses scan
     item.querySelector('button').addEventListener('click', (e) => {
@@ -1369,16 +1389,7 @@ function handleManualSearch(e) {
   studentSearchResults.style.display = 'block';
 }
 
-// Riwayat Kehadiran Sesi & Filter Roster
-
-function escapeHtml(str) {
-  return String(str || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
+// Riwayat Kehadiran Sesi & Filter Roster (escapeHtml tersedia di common.js)
 
 function setRosterFilter(filter) {
   currentRosterFilter = filter || 'hadir';
@@ -1996,7 +2007,7 @@ function renderDebtorsList(data) {
     const header = document.createElement('div');
     header.className = 'debtor-header';
     header.innerHTML = `
-      <div>
+      <div style="flex: 1; min-width: 0;">
         <div class="debtor-name">${escapeHtml(d.nama)} ${d.panggilan ? '(' + escapeHtml(d.panggilan) + ')' : ''}</div>
         <div class="debtor-meta">${escapeHtml(d.idSiswa)} ${d.tingkatan ? '• ' + escapeHtml(d.tingkatan) : ''} • ${d.jumlahSesi} Sesi Belum Lunas</div>
       </div>
@@ -2009,14 +2020,14 @@ function renderDebtorsList(data) {
       const row = document.createElement('div');
       row.className = 'debtor-session-item';
       row.innerHTML = `
-        <div style="padding-right: 8px;">
+        <div style="flex: 1; min-width: 0; padding-right: 8px;">
           <strong>${escapeHtml(formatNamaLatihan(item.jenis))}</strong>
           <div style="font-size: 0.78rem; color: var(--text);">${escapeHtml(formatTanggalIndo(item.tanggal))}</div>
           <div style="font-size: 0.75rem; color: var(--text-muted);">Tarif: Rp${item.tarif.toLocaleString('id-ID')} • Dibayar: Rp${item.jumlahDibayar.toLocaleString('id-ID')}</div>
         </div>
-        <div style="text-align: right; flex-shrink: 0;">
+        <div class="debtor-session-actions" style="text-align: right; flex-shrink: 0;">
           <div style="font-weight: 700; color: var(--danger); margin-bottom: 6px;">Sisa Rp${item.sisa.toLocaleString('id-ID')}</div>
-          <button type="button" class="btn btn-success btn-sm" style="min-height: 44px; padding: 6px 12px; font-size: 0.78rem; width: auto;" aria-label="Tandai lunas iuran untuk ${escapeHtml(d.nama)}">Tandai Lunas (Rp${item.sisa.toLocaleString('id-ID')})</button>
+          <button type="button" class="btn btn-success btn-sm" style="min-height: 44px; padding: 6px 12px; font-size: 0.78rem; width: auto;" aria-label="Tandai lunas iuran untuk ${escapeHtml(d.nama)}">Lunasi Rp${item.sisa.toLocaleString('id-ID')}</button>
         </div>
       `;
       row.querySelector('button').addEventListener('click', () => {
@@ -2220,11 +2231,11 @@ function renderSessionsManage() {
 
     item.innerHTML = `
       <div class="session-manage-header">
-        <div>
+        <div style="flex: 1; min-width: 0;">
           <strong style="color: var(--primary); font-size: 0.95rem;">${escapeHtml(formatNamaLatihan(s.jenis, s.keterangan))}</strong>
           <div style="font-size: 0.75rem; color: var(--text-muted);">${escapeHtml(s.idSesi)}</div>
         </div>
-        <span class="${statusClass}" style="font-size: 0.75rem; padding: 3px 8px;">${escapeHtml(s.statusSesi)}</span>
+        <span class="${statusClass}" style="font-size: 0.75rem; padding: 3px 8px; flex-shrink: 0;">${escapeHtml(s.statusSesi)}</span>
       </div>
       <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 8px;">
         <div>Rencana: <strong>${escapeHtml(formatTanggalIndo(s.tglRencana))}</strong></div>
