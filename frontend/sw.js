@@ -1,10 +1,11 @@
 // Service Worker - PS. RaBek (Absensi Silat Putra Setia)
-const CACHE_NAME = 'ps-rabek-v7';
+const CACHE_NAME = 'ps-rabek-v8';
 const STATIC_ASSETS = [
   './',
   './index.html',
   './ortu.html',
   './css/style.css',
+  './js/common.js',
   './js/app.js',
   './js/ortu.js',
   './js/pwa.js',
@@ -15,11 +16,10 @@ const STATIC_ASSETS = [
   './icons/favicon.png'
 ];
 
-// Install: Cache core assets
+// Install: Cache core assets dan aktifkan langsung tanpa menunggu tab ditutup
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      console.log('[SW] Pre-caching static assets');
       return cache.addAll(STATIC_ASSETS).catch((err) => {
         console.warn('[SW] Pre-cache partial failure:', err);
       });
@@ -28,16 +28,16 @@ self.addEventListener('install', (event) => {
   self.skipWaiting();
 });
 
-// Activate: Clean up old caches
+// Activate: Bersihkan cache versi lama
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) => {
       return Promise.all(
         keys.map((key) => {
           if (key !== CACHE_NAME) {
-            console.log('[SW] Deleting old cache:', key);
             return caches.delete(key);
           }
+          return null;
         })
       );
     })
@@ -45,7 +45,7 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// Fetch: Network first for API/external, Cache-first / Stale-while-revalidate for local assets
+// Fetch: Network-First untuk HTML/CSS/JS/JSON agar update selalu langsung tampil; Cache-First untuk gambar/ikon
 self.addEventListener('fetch', (event) => {
   const requestUrl = new URL(event.request.url);
 
@@ -54,9 +54,30 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  const isAppShell =
+    event.request.mode === 'navigate' ||
+    /\.(html|js|css|json)$/i.test(requestUrl.pathname) ||
+    requestUrl.pathname.endsWith('/');
+
+  if (isAppShell && requestUrl.origin === self.location.origin) {
+    event.respondWith(
+      fetch(event.request)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+            const responseToCache = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => {
+              cache.put(event.request, responseToCache);
+            });
+          }
+          return networkResponse;
+        })
+        .catch(() => caches.match(event.request))
+    );
+    return;
+  }
+
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {
-      // Fetch fresh version in background
       const fetchPromise = fetch(event.request)
         .then((networkResponse) => {
           if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
@@ -67,13 +88,9 @@ self.addEventListener('fetch', (event) => {
           }
           return networkResponse;
         })
-        .catch(() => {
-          // Offline fallback
-          return cachedResponse;
-        });
+        .catch(() => cachedResponse);
 
       return cachedResponse || fetchPromise;
     })
   );
 });
-

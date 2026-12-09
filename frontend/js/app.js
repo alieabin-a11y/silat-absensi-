@@ -4,8 +4,7 @@
  * Izin/Sakit Manual, Hapus Kehadiran, Tutup Sesi.
  */
 
-// URL Backend Google Apps Script Web App
-const API_URL = 'https://script.google.com/macros/s/AKfycbzEJ0Gg3sbDU4YRk-nqwWPDab5-IAVYp-QddwFpUPRt8fOpmdrYN--B0VouKemwnGGEJw/exec';
+// API_URL dan helper format tersedia dari common.js
 
 // State Aplikasi
 let currentUser = {
@@ -29,9 +28,11 @@ let isProcessingScan = false;
 let lastScanned = { id: '', time: 0 };
 let sessionAttendanceList = []; // Daftar yang sudah discan di sesi aktif
 let isFastScanMode = localStorage.getItem('fast_scan_mode') !== 'false'; // Default TRUE
+let isAutoPaidMode = localStorage.getItem('auto_paid_mode') === 'true';
 let isTorchOn = false;
 let currentRosterFilter = 'hadir'; // 'hadir' | 'belum' | 'semua'
 let cachedRevenueData = null; // Cache data pendapatan bulanan untuk Salin WA
+let cachedDebtorsData = null; // Cache data tunggakan untuk filter pencarian cepat
 let supportsBulkMarkPaid = null; // Deteksi endpoint bulkMarkPaid pada backend
 
 // Audio & Vibration Feedback
@@ -170,7 +171,11 @@ const selectSession = document.getElementById('selectSession');
 const btnToggleCamera = document.getElementById('btnToggleCamera');
 const btnFastScanToggle = document.getElementById('btnFastScanToggle');
 const fastScanLabel = document.getElementById('fastScanLabel');
+const btnAutoPaidToggle = document.getElementById('btnAutoPaidToggle');
+const autoPaidLabel = document.getElementById('autoPaidLabel');
 const btnFlashlight = document.getElementById('btnFlashlight');
+const sessionLockedNotice = document.getElementById('sessionLockedNotice');
+const btnLockedSwitchSession = document.getElementById('btnLockedSwitchSession');
 
 const feedbackCard = document.getElementById('feedbackCard');
 const feedbackTitle = document.getElementById('feedbackTitle');
@@ -217,10 +222,14 @@ const revKhususUang = document.getElementById('revKhususUang');
 const tableRevenuePerSesiBody = document.getElementById('tableRevenuePerSesiBody');
 
 const btnRefreshDebtors = document.getElementById('btnRefreshDebtors');
+const inputSearchDebtors = document.getElementById('inputSearchDebtors');
 const debtorSummaryText = document.getElementById('debtorSummaryText');
 const debtorsList = document.getElementById('debtorsList');
 
 const btnRefreshSessions = document.getElementById('btnRefreshSessions');
+const filterSessionMonth = document.getElementById('filterSessionMonth');
+const filterSessionStatus = document.getElementById('filterSessionStatus');
+const btnResetSessionFilter = document.getElementById('btnResetSessionFilter');
 const sessionsManageList = document.getElementById('sessionsManageList');
 const sessionModal = document.getElementById('sessionModal');
 const modalSessionTitle = document.getElementById('modalSessionTitle');
@@ -281,7 +290,18 @@ document.addEventListener('DOMContentLoaded', () => {
   if (inputMonthRevenue) inputMonthRevenue.addEventListener('change', () => loadRevenueMonth(inputMonthRevenue.value));
   if (btnCopyReportWA) btnCopyReportWA.addEventListener('click', copyRevenueReportWA);
   if (btnRefreshDebtors) btnRefreshDebtors.addEventListener('click', () => loadDebtors());
+  if (inputSearchDebtors) inputSearchDebtors.addEventListener('input', () => renderDebtorsList(cachedDebtorsData));
   if (btnRefreshSessions) btnRefreshSessions.addEventListener('click', () => refreshSessionsFromServer());
+  if (filterSessionMonth) filterSessionMonth.addEventListener('change', () => renderSessionsManage());
+  if (filterSessionStatus) filterSessionStatus.addEventListener('change', () => renderSessionsManage());
+  if (btnResetSessionFilter) {
+    btnResetSessionFilter.addEventListener('click', () => {
+      if (filterSessionMonth) filterSessionMonth.value = '';
+      if (filterSessionStatus) filterSessionStatus.value = '';
+      renderSessionsManage();
+    });
+  }
+  if (btnLockedSwitchSession) btnLockedSwitchSession.addEventListener('click', openSessionPickerModal);
   if (btnSaveSessionEdit) btnSaveSessionEdit.addEventListener('click', handleSaveSessionEdit);
   if (btnCancelSessionEdit) btnCancelSessionEdit.addEventListener('click', closeSessionEditModal);
   if (btnOpenCreateSessionModal) btnOpenCreateSessionModal.addEventListener('click', openCreateSessionModal);
@@ -334,10 +354,14 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // Fast Scan & Flashlight
+  // Fast Scan, Auto Lunas & Flashlight
   if (btnFastScanToggle) {
     updateFastScanUI();
     btnFastScanToggle.addEventListener('click', toggleFastScanMode);
+  }
+  if (btnAutoPaidToggle) {
+    updateAutoPaidUI();
+    btnAutoPaidToggle.addEventListener('click', toggleAutoPaidMode);
   }
   if (btnFlashlight) {
     btnFlashlight.addEventListener('click', toggleFlashlight);
@@ -356,6 +380,26 @@ function updateFastScanUI() {
   btnFastScanToggle.setAttribute('aria-pressed', isFastScanMode ? 'true' : 'false');
   if (fastScanLabel) {
     fastScanLabel.textContent = isFastScanMode ? 'Mode Kilat' : 'Mode Detail';
+  }
+}
+
+function toggleAutoPaidMode() {
+  isAutoPaidMode = !isAutoPaidMode;
+  localStorage.setItem('auto_paid_mode', isAutoPaidMode ? 'true' : 'false');
+  updateAutoPaidUI();
+  showScanToast(
+    isAutoPaidMode ? 'success' : 'info',
+    isAutoPaidMode ? 'Auto Lunas Aktif' : 'Auto Lunas Nonaktif',
+    isAutoPaidMode ? 'Scan berikutnya otomatis menandai pembayaran lunas tunai.' : 'Scan kembali menanyakan konfirmasi pembayaran.'
+  );
+}
+
+function updateAutoPaidUI() {
+  if (!btnAutoPaidToggle) return;
+  btnAutoPaidToggle.classList.toggle('active', isAutoPaidMode);
+  btnAutoPaidToggle.setAttribute('aria-pressed', isAutoPaidMode ? 'true' : 'false');
+  if (autoPaidLabel) {
+    autoPaidLabel.textContent = isAutoPaidMode ? 'Auto Lunas: ON' : 'Auto Lunas';
   }
 }
 
@@ -434,8 +478,15 @@ function clearCoachSession() {
   showLogin();
 }
 
-function handleLogout() {
-  if (confirm('Keluar dari aplikasi absensi pelatih?')) {
+async function handleLogout() {
+  const agreed = await openConfirmModal({
+    title: 'Keluar Akun Pelatih',
+    message: 'Apakah Anda yakin ingin keluar dari dashboard PS. RaBek?',
+    confirmText: 'Ya, Keluar',
+    cancelText: 'Tetap Masuk',
+    variant: 'danger'
+  });
+  if (agreed) {
     clearCoachSession();
   }
 }
@@ -487,32 +538,8 @@ async function initDashboard() {
   }
 }
 
-function formatTanggalIndo(ymd) {
-  if (!ymd) return '-';
-  const parts = String(ymd).split('-');
-  if (parts.length < 3) return ymd;
-  const y = parseInt(parts[0], 10);
-  const m = parseInt(parts[1], 10) - 1;
-  const d = parseInt(parts[2], 10);
-  const dateObj = new Date(y, m, d);
-  if (isNaN(dateObj.getTime())) return ymd;
-  const hariArr = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
-  const bulanArr = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-  const hari = hariArr[dateObj.getDay()];
-  const bulan = bulanArr[m];
-  return `${hari}, ${d} ${bulan} ${y}`;
-}
-
-function formatNamaLatihan(jenis) {
-  const j = String(jenis || '').toLowerCase();
-  if (j === 'khusus') return 'Latihan Khusus TC / Tanding';
-  if (j === 'ujian') return 'Ujian Kenaikan Tingkat';
-  return 'Latihan Reguler Sabtu Malam';
-}
-
 function findDefaultSession() {
   if (appData.sesi.length === 0) return null;
-  // Cari sesi yang bukan batal
   const activeSesi = appData.sesi.find(s => s.statusSesi !== 'Batal');
   return activeSesi || appData.sesi[0];
 }
@@ -520,39 +547,48 @@ function findDefaultSession() {
 function renderSessionInfo() {
   if (!appData.sesiAktif) {
     sessionTitle.textContent = 'Tidak Ada Jadwal Aktif';
-    sessionMeta.innerHTML = 'Silakan pilih jadwal latihan atau jadwalkan latihan baru.';
+    sessionMeta.textContent = 'Silakan pilih jadwal latihan atau jadwalkan latihan baru.';
+    if (sessionLockedNotice) sessionLockedNotice.classList.add('hidden');
     return;
   }
 
   const s = appData.sesiAktif;
   const isKhusus = s.jenis === 'Khusus';
+  const isClosed = s.statusSesi === 'Terlaksana';
   const tarif = s.tarif || (isKhusus ? appData.tarif.khusus : appData.tarif.umum);
 
   sessionBadge.textContent = s.jenis;
   sessionBadge.className = 'session-badge ' + (isKhusus ? 'badge-khusus' : 'badge-umum');
   sessionTarif.textContent = 'Rp' + tarif.toLocaleString('id-ID');
 
-  sessionTitle.textContent = formatNamaLatihan(s.jenis);
+  sessionTitle.textContent = formatNamaLatihan(s.jenis, s.keterangan);
   const tgl = s.tglEfektif || s.tglRencana || '-';
   const isToday = tgl === appData.today;
   const statusHuman = isToday
     ? '<span style="color: var(--success); font-weight: 700;">• Sedang Berlangsung Hari Ini</span>'
     : (tgl > appData.today
       ? '<span style="color: #785B00; font-weight: 700;">• Jadwal Mendatang</span>'
-      : `<span style="color: var(--text-muted);">• Sesi Lalu (${s.statusSesi === 'Terlaksana' ? 'Terlaksana' : 'Arsip'})</span>`);
+      : `<span style="color: var(--text-muted);">• Sesi Lalu (${escapeHtml(s.statusSesi === 'Terlaksana' ? 'Terlaksana' : 'Arsip')})</span>`);
 
-  sessionMeta.innerHTML = `📅 <strong>${formatTanggalIndo(tgl)}</strong> ${statusHuman}`;
+  const calSvg = '<svg class="inline-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="margin-right: 4px;"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>';
+  sessionMeta.innerHTML = `${calSvg}<strong>${escapeHtml(formatTanggalIndo(tgl))}</strong> ${statusHuman}`;
 
   if (btnToggleSessionSelect) {
-    btnToggleSessionSelect.innerHTML = '<span>🔄 Ganti Jadwal Latihan</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>';
+    btnToggleSessionSelect.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg><span>Ganti Jadwal Latihan</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>';
+  }
+
+  if (sessionLockedNotice) {
+    sessionLockedNotice.classList.toggle('hidden', !isClosed);
+  }
+  if (isClosed && isScannerRunning && !isScannerPaused) {
+    pauseScanner();
   }
 
   if (btnCloseSession) {
-    const isClosed = s.statusSesi === 'Terlaksana';
     btnCloseSession.disabled = isClosed;
     btnCloseSession.innerHTML = isClosed
-      ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-right: 6px;"><polyline points="20 6 9 17 4 12"></polyline></svg>✓ Latihan Ini Sudah Selesai & Terkunci'
-      : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 6px;"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>Selesaikan Latihan & Kunci Presensi';
+      ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-right: 6px;" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>Latihan Ini Sudah Selesai &amp; Terkunci'
+      : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 6px;" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>Selesaikan Latihan &amp; Kunci Presensi';
   }
 
   // Ambil data absensi nyata dari Google Sheets untuk sesi ini
@@ -636,6 +672,10 @@ function renderSessionPicker() {
   // Urutkan riwayat dari yang paling baru
   sesiLalu.sort((a, b) => (b.tglEfektif || b.tglRencana).localeCompare(a.tglEfektif || a.tglRencana));
 
+  const calSvg = '<svg class="inline-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>';
+  const clockSvg = '<svg class="inline-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>';
+  const archiveSvg = '<svg class="inline-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="21 8 21 21 3 21 3 8"></polyline><rect x="1" y="3" width="22" height="5"></rect><line x1="10" y1="12" x2="14" y2="12"></line></svg>';
+
   function createPickerCardHtml(s, isTodayGroup) {
     const tgl = s.tglEfektif || s.tglRencana;
     const isCurrentActive = s.idSesi === activeId;
@@ -643,16 +683,17 @@ function renderSessionPicker() {
     const tarif = s.tarif || (isKhusus ? appData.tarif.khusus : appData.tarif.umum);
     const badgeCls = isKhusus ? 'badge-khusus' : 'badge-umum';
     const cardCls = `session-picker-card ${isTodayGroup ? 'is-today' : ''} ${isCurrentActive ? 'active' : ''}`;
-    const statusText = s.statusSesi === 'Terlaksana' ? '✓ Sudah Terlaksana' : (s.statusSesi === 'Batal' ? '✕ Batal' : 'Terjadwal');
+    const statusText = s.statusSesi === 'Terlaksana' ? 'Sudah Terlaksana (Terkunci)' : (s.statusSesi === 'Batal' ? 'Batal' : 'Terjadwal');
+    const namaSesi = formatNamaLatihan(s.jenis, s.keterangan);
 
     return `
-      <div class="${cardCls}" data-picker-session-id="${escapeHtml(s.idSesi)}" role="button" tabindex="0" aria-label="Pilih sesi ${escapeHtml(formatNamaLatihan(s.jenis))}">
+      <div class="${cardCls}" data-picker-session-id="${escapeHtml(s.idSesi)}" role="button" tabindex="0" aria-label="Pilih sesi ${escapeHtml(namaSesi)}">
         <div class="session-picker-info">
           <div class="session-picker-name">
-            ${isCurrentActive ? '🟢 ' : ''}${escapeHtml(formatNamaLatihan(s.jenis))}
+            ${isCurrentActive ? '<span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--success); margin-right:6px; vertical-align:1px;"></span>' : ''}${escapeHtml(namaSesi)}
           </div>
           <div class="session-picker-date">
-            <span>📅 ${escapeHtml(formatTanggalIndo(tgl))}</span>
+            <span style="display:inline-flex; align-items:center; gap:4px;">${calSvg}${escapeHtml(formatTanggalIndo(tgl))}</span>
             <span class="session-badge ${badgeCls}" style="font-size: 0.7rem; padding: 2px 7px;">${escapeHtml(s.jenis)}</span>
             <span style="font-size: 0.72rem; color: var(--text-muted);">${escapeHtml(s.idSesi)}</span>
           </div>
@@ -662,7 +703,7 @@ function renderSessionPicker() {
         </div>
         <div>
           ${isCurrentActive
-            ? '<button type="button" class="btn btn-secondary session-picker-btn" style="pointer-events: none; border-color: var(--accent); color: var(--primary);">✓ Aktif</button>'
+            ? '<button type="button" class="btn btn-secondary session-picker-btn" style="pointer-events: none; border-color: var(--accent); color: var(--primary);">Aktif</button>'
             : `<button type="button" class="btn btn-primary session-picker-btn" data-picker-btn-id="${escapeHtml(s.idSesi)}">Pilih Sesi</button>`
           }
         </div>
@@ -676,8 +717,8 @@ function renderSessionPicker() {
     html += `
       <div class="session-picker-group">
         <div class="session-picker-group-title">
-          <span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:#2E7D32;"></span>
-          ⚡ Sesi Latihan Hari Ini
+          <span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--success);"></span>
+          Sesi Latihan Hari Ini
         </div>
         ${sesiHariIni.map(s => createPickerCardHtml(s, true)).join('')}
       </div>
@@ -688,7 +729,8 @@ function renderSessionPicker() {
     html += `
       <div class="session-picker-group">
         <div class="session-picker-group-title">
-          🗓️ Jadwal Latihan Mendatang
+          ${clockSvg}
+          Jadwal Latihan Mendatang
         </div>
         ${sesiMendatang.map(s => createPickerCardHtml(s, false)).join('')}
       </div>
@@ -699,7 +741,8 @@ function renderSessionPicker() {
     html += `
       <div class="session-picker-group">
         <div class="session-picker-group-title">
-          📁 Riwayat Sesi Lalu (Arsip / Susulan)
+          ${archiveSvg}
+          Riwayat Sesi Lalu (Arsip / Susulan)
         </div>
         ${sesiLalu.map(s => createPickerCardHtml(s, false)).join('')}
       </div>
@@ -717,7 +760,7 @@ function selectSessionById(sessionId) {
     renderSessionInfo();
     closeSessionPickerModal();
     playChime('neutral');
-    showScanToast('info', 'Jadwal Dipilih', formatNamaLatihan(found.jenis));
+    showScanToast('info', 'Jadwal Dipilih', formatNamaLatihan(found.jenis, found.keterangan));
   }
 }
 
@@ -945,15 +988,24 @@ async function processScan(idSiswa, confirm = false) {
     const res = await apiRequest('scan', {
       idSesi: appData.sesiAktif.idSesi,
       idSiswa: idSiswa,
-      confirm: confirm
+      confirm: confirm,
+      autoPaid: isAutoPaidMode
     });
 
-    handleScanResult(res, idSiswa);
+    await handleScanResult(res, idSiswa);
 
   } catch (err) {
-    openScanModal('danger', 'Koneksi Error', `ID: ${idSiswa}`, 'Gagal menghubungi server. Periksa jaringan internet kamu.', '<span class="badge-unpaid">Koneksi Putus</span>', [
+    openScanModal('danger', 'Koneksi Error', `ID: ${idSiswa}`, 'Gagal menghubungi server. Periksa jaringan internet Anda.', '<span class="badge-unpaid">Koneksi Putus</span>', [
       {
-        text: 'Tutup & Coba Lagi',
+        text: 'Coba Lagi Sekarang',
+        class: 'btn-primary',
+        onClick: () => {
+          closeScanModal();
+          processScan(idSiswa, confirm);
+        }
+      },
+      {
+        text: 'Tutup & Lanjut Scan',
         class: 'btn-secondary',
         onClick: () => resumeScanner()
       }
@@ -965,7 +1017,7 @@ async function processScan(idSiswa, confirm = false) {
   }
 }
 
-function handleScanResult(res, idSiswa) {
+async function handleScanResult(res, idSiswa) {
   hideFeedback();
 
   // 1. Sukses Hadir
@@ -980,6 +1032,18 @@ function handleScanResult(res, idSiswa) {
 
     // Tambahkan ke riwayat tampilan
     addAttendanceRecord(record);
+
+    // Jika Mode Auto Lunas aktif, pastikan tercatat Lunas (Tunai) secara otomatis
+    if (isAutoPaidMode) {
+      if (record.statusBayar !== 'Lunas' && Number(record.tarif) > 0) {
+        await markQuickPaid(record.idSesi, record.idSiswa);
+      }
+      showScanToast('success', `${displayName} Hadir & Lunas!`, `Tunai ${tarifText} • Jam: ${record.timestamp}`);
+      setTimeout(() => {
+        resumeScanner();
+      }, 1000);
+      return;
+    }
 
     // Jika Mode Cepat aktif, tampilkan toast dan auto-resume tanpa modal
     if (isFastScanMode) {
@@ -1030,7 +1094,7 @@ function handleScanResult(res, idSiswa) {
 
     // Jika Mode Cepat aktif, tampilkan toast peringatan dan auto-resume
     if (isFastScanMode) {
-      showScanToast('duplicate', `${studentName} (Sudah Hadir)`, `Discan jam: ${jamHadir} • ${isPaid ? 'Lunas ✓' : 'Belum Lunas'}`);
+      showScanToast('duplicate', `${studentName} (Sudah Hadir)`, `Discan jam: ${jamHadir} • ${isPaid ? 'Lunas' : 'Belum Lunas'}`);
       setTimeout(() => {
         resumeScanner();
       }, 1200);
@@ -1061,7 +1125,7 @@ function handleScanResult(res, idSiswa) {
       'Sudah Hadir (Duplikat)',
       studentName,
       `Siswa sudah discan pada jam: ${jamHadir}`,
-      isPaid ? `<span class="badge-paid">Status: Lunas ✓</span>` : `<span class="badge-unpaid">Status: Belum Lunas ✎</span>`,
+      isPaid ? `<span class="badge-paid">Status: Lunas</span>` : `<span class="badge-unpaid">Status: Belum Lunas</span>`,
       actions
     );
     return;
@@ -1127,7 +1191,39 @@ function handleScanResult(res, idSiswa) {
     return;
   }
 
-  // 5. Error Lainnya (Siswa Tidak Ada, Sesi Batal, dsb)
+  // 5. Sesi sudah selesai & dikunci
+  if (res.code === 'session_closed') {
+    playChime('duplicate');
+    vibrate([150, 50, 150]);
+    openScanModal(
+      'warning',
+      'Sesi Sudah Terkunci',
+      appData.sesiAktif ? formatNamaLatihan(appData.sesiAktif.jenis, appData.sesiAktif.keterangan) : 'Sesi Terkunci',
+      res.message || 'Sesi ini sudah selesai dan dikunci.',
+      `<span class="badge-unpaid">Terkunci</span>`,
+      [
+        {
+          text: 'Pilih Jadwal Lain',
+          class: 'btn-primary',
+          onClick: () => {
+            closeScanModal();
+            openSessionPickerModal();
+          }
+        },
+        {
+          text: 'Buka Menu Sesi',
+          class: 'btn-secondary',
+          onClick: () => {
+            closeScanModal();
+            switchTab('paneKelolaSesi');
+          }
+        }
+      ]
+    );
+    return;
+  }
+
+  // 6. Error Lainnya (Siswa Tidak Ada, Sesi Batal, dsb)
   playChime('error');
   vibrate([250]);
 
@@ -1203,12 +1299,19 @@ async function markQuickPaid(idSesi, idSiswa, customJumlah = null) {
   }
 }
 
-function promptMarkPaid(idSesi, idSiswa, nama, isPaid) {
+async function promptMarkPaid(idSesi, idSiswa, nama, isPaid) {
   if (isPaid) {
     showScanToast('info', 'Sudah Lunas', `Siswa ${nama} sudah berstatus LUNAS.`);
     return;
   }
-  if (confirm(`Tandai iuran ${nama} (${idSiswa}) sebagai LUNAS (Tunai)?`)) {
+  const agreed = await openConfirmModal({
+    title: 'Konfirmasi Pelunasan',
+    message: `Tandai iuran ${nama} (${idSiswa}) sebagai LUNAS (Tunai)?`,
+    confirmText: 'Ya, Tandai Lunas',
+    cancelText: 'Batal',
+    variant: 'success'
+  });
+  if (agreed) {
     markQuickPaid(idSesi, idSiswa);
   }
 }
@@ -1594,13 +1697,18 @@ async function handleCloseSession() {
   }
   const sesi = appData.sesiAktif;
   const tglTutup = sesi.tglEfektif || sesi.tglRencana;
-  if (!confirm(`Selesaikan latihan ini dan kunci daftar presensi?\n\nJadwal: ${formatNamaLatihan(sesi.jenis)}\nTanggal: ${formatTanggalIndo(tglTutup)}\nTotal hadir: ${sessionAttendanceList.length} siswa.\n\nSetelah dikunci, sesi ditandai Terlaksana.`)) {
-    return;
-  }
-  const lockSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 6px;"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>';
+  const agreed = await openConfirmModal({
+    title: 'Kunci Presensi Latihan',
+    message: `Selesaikan latihan ini dan kunci daftar presensi?\n\nJadwal: ${formatNamaLatihan(sesi.jenis, sesi.keterangan)}\nTanggal: ${formatTanggalIndo(tglTutup)}\nTotal hadir: ${sessionAttendanceList.length} siswa.\n\nSetelah dikunci, scan QR untuk sesi ini akan ditutup.`,
+    confirmText: 'Selesaikan & Kunci',
+    cancelText: 'Batal',
+    variant: 'primary'
+  });
+  if (!agreed) return;
+  const lockSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 6px;" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>';
   btnCloseSession.disabled = true;
   btnCloseSession.innerHTML = '<span class="spinner" style="border-color: rgba(123,19,23,0.25); border-top-color: var(--primary);"></span> Mengunci presensi...';
-  showFeedback('warning', 'Mengunci Presensi...', `Menyimpan status selesai untuk ${formatNamaLatihan(sesi.jenis)}...`);
+  showFeedback('warning', 'Mengunci Presensi...', `Menyimpan status selesai untuk ${formatNamaLatihan(sesi.jenis, sesi.keterangan)}...`);
   try {
     const res = await apiRequest('updateSession', {
       idSesi: sesi.idSesi,
@@ -1617,8 +1725,8 @@ async function handleCloseSession() {
         if (idx !== -1) appData.sesi[idx] = res.data.sesi;
         renderSessionInfo();
       }
-      showFeedback('success', 'Latihan Selesai & Terkunci', `Presensi ${formatNamaLatihan(sesi.jenis)} berhasil dikunci.`);
-      btnCloseSession.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-right: 6px;"><polyline points="20 6 9 17 4 12"></polyline></svg>✓ Latihan Ini Sudah Selesai & Terkunci';
+      showFeedback('success', 'Latihan Selesai & Terkunci', `Presensi ${formatNamaLatihan(sesi.jenis, sesi.keterangan)} berhasil dikunci.`);
+      btnCloseSession.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-right: 6px;" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>Latihan Ini Sudah Selesai &amp; Terkunci';
     } else {
       showFeedback('danger', 'Gagal Kunci Presensi', res.message || 'Gagal mengubah status sesi.');
       btnCloseSession.disabled = false;
@@ -1762,16 +1870,7 @@ async function copyRevenueReportWA() {
   }
 }
 
-function formatTanggalPendekIndo(ymd) {
-  if (!ymd) return '-';
-  const parts = String(ymd).split('-');
-  if (parts.length < 3) return ymd;
-  const bulanPendek = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-  const mIdx = parseInt(parts[1], 10) - 1;
-  const d = parseInt(parts[2], 10);
-  if (isNaN(mIdx) || isNaN(d) || !bulanPendek[mIdx]) return ymd;
-  return `${d} ${bulanPendek[mIdx]}`;
-}
+// Tabel rekap kas (helpers format tersedia di common.js)
 
 function renderRevenueData(data, month) {
   cachedRevenueData = {
@@ -1814,18 +1913,7 @@ function renderRevenueData(data, month) {
   });
 }
 
-// M4: Daftar Tunggakan Siswa
-
-function formatWaPhone(rawPhone) {
-  let digits = String(rawPhone || '').replace(/\D/g, '');
-  if (!digits) return '';
-  if (digits.startsWith('0')) {
-    digits = '62' + digits.slice(1);
-  } else if (digits.startsWith('8')) {
-    digits = '62' + digits;
-  }
-  return digits.length >= 10 ? digits : '';
-}
+// Daftar Tunggakan Siswa
 
 function buildWaBillingUrl(debtor) {
   const phone = formatWaPhone(debtor.noHpWali);
@@ -1855,37 +1943,53 @@ function buildWaBillingUrl(debtor) {
 }
 
 async function loadDebtors() {
-  debtorsList.innerHTML = '<p style="font-size: 0.85rem; color: var(--text-muted); text-align: center; padding: 12px 0;">Memuat daftar penunggak...</p>';
+  debtorsList.innerHTML = '<p style="font-size: 0.85rem; color: var(--text-muted); text-align: center; padding: 12px 0;">Memuat daftar siswa belum bayar kas...</p>';
   debtorSummaryText.textContent = 'Memuat...';
   try {
     const res = await apiRequest('debtors');
     if (res.ok && res.data) {
       renderDebtorsList(res.data);
     } else {
-      debtorsList.innerHTML = `<p style="font-size: 0.85rem; color: var(--danger); text-align: center; padding: 12px 0;">${res.message || 'Gagal memuat tunggakan.'}</p>`;
+      debtorsList.innerHTML = `<p style="font-size: 0.85rem; color: var(--danger); text-align: center; padding: 12px 0;">${escapeHtml(res.message || 'Gagal memuat catatan kas.')}</p>`;
     }
   } catch (err) {
-    debtorsList.innerHTML = '<p style="font-size: 0.85rem; color: var(--danger); text-align: center; padding: 12px 0;">Koneksi gagal.</p>';
+    debtorsList.innerHTML = '<p style="font-size: 0.85rem; color: var(--danger); text-align: center; padding: 12px 0;">Koneksi gagal. Periksa jaringan internet Anda.</p>';
   }
 }
 
 function renderDebtorsList(data) {
+  if (!data) return;
+  cachedDebtorsData = data;
   debtorSummaryText.textContent = `${data.totalSiswa} Siswa Belum Lunas • Total Rp${data.totalTunggakan.toLocaleString('id-ID')}`;
 
   if (!data.debtors || data.debtors.length === 0) {
     debtorsList.innerHTML = `
       <div style="text-align: center; padding: 20px 12px; color: var(--success);">
-        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-bottom: 8px;"><polyline points="20 6 9 17 4 12"></polyline></svg>
+        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-bottom: 8px;" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
         <p style="font-size: 0.9rem; font-weight: 700;">Alhamdulillah, seluruh siswa sudah melunasi iuran kas latihan!</p>
       </div>
     `;
     return;
   }
 
+  const query = inputSearchDebtors ? inputSearchDebtors.value.trim().toLowerCase() : '';
+  const visibleDebtors = query
+    ? data.debtors.filter(d =>
+        (d.nama || '').toLowerCase().includes(query) ||
+        (d.panggilan || '').toLowerCase().includes(query) ||
+        (d.idSiswa || '').toLowerCase().includes(query)
+      )
+    : data.debtors;
+
+  if (visibleDebtors.length === 0) {
+    debtorsList.innerHTML = `<p style="font-size: 0.85rem; color: var(--text-muted); text-align: center; padding: 16px 0;">Tidak ada siswa dengan nama/ID "${escapeHtml(query)}" di daftar belum lunas.</p>`;
+    return;
+  }
+
   const waSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.031 2c-5.516 0-9.969 4.453-9.969 9.969 0 1.766.469 3.484 1.344 5.016l-1.406 5.156 5.281-1.375c1.484.813 3.109 1.25 4.75 1.25 5.516 0 9.969-4.453 9.969-9.969s-4.453-10.047-9.969-10.047zm5.797 14.125c-.25.703-1.438 1.344-1.984 1.422-.516.078-1.156.109-1.875-.125-.453-.141-1.016-.344-1.719-.641-2.969-1.281-4.906-4.297-5.063-4.5-.141-.203-1.203-1.609-1.203-3.063s.766-2.172 1.031-2.469c.266-.297.578-.375.781-.375.188 0 .391 0 .563.016.188.016.438-.078.688.516.25.609.859 2.094.938 2.25.078.156.125.344.016.547-.109.203-.156.344-.313.531-.156.188-.328.406-.469.547-.156.156-.328.328-.141.641.188.313.844 1.391 1.797 2.25 1.234 1.094 2.281 1.438 2.594 1.594.313.156.5.125.688-.094.188-.219.813-.938 1.031-1.266.219-.328.422-.266.719-.156.297.109 1.875.891 2.203 1.047.328.156.547.234.625.359.078.125.078.734-.172 1.438z"/></svg>';
 
   debtorsList.innerHTML = '';
-  data.debtors.forEach(d => {
+  visibleDebtors.forEach(d => {
     const card = document.createElement('div');
     card.className = 'debtor-card';
 
@@ -1929,7 +2033,7 @@ function renderDebtorsList(data) {
     btnBulkPay.type = 'button';
     btnBulkPay.className = 'btn-bulk-pay';
     btnBulkPay.setAttribute('aria-label', `Pelunasan semua tunggakan ${d.nama} sebesar Rp${d.totalTunggakan.toLocaleString('id-ID')}`);
-    btnBulkPay.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg><span>✓ Tandai Semua Lunas (Rp${d.totalTunggakan.toLocaleString('id-ID')})</span>`;
+    btnBulkPay.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg><span>Tandai Semua Lunas (Rp${d.totalTunggakan.toLocaleString('id-ID')})</span>`;
     btnBulkPay.addEventListener('click', () => payAllDebtorSessions(d, btnBulkPay));
     actionsBar.appendChild(btnBulkPay);
 
@@ -1956,7 +2060,14 @@ function renderDebtorsList(data) {
 }
 
 async function payDebtorItem(idSesi, idSiswa, nama, sisa) {
-  if (confirm(`Tandai Lunas iuran untuk ${nama} sebesar Rp${sisa.toLocaleString('id-ID')}?`)) {
+  const agreed = await openConfirmModal({
+    title: 'Pelunasan Iuran Sesi',
+    message: `Tandai lunas iuran ${nama} sebesar Rp${sisa.toLocaleString('id-ID')}?`,
+    confirmText: 'Ya, Tandai Lunas',
+    cancelText: 'Batal',
+    variant: 'success'
+  });
+  if (agreed) {
     await markQuickPaid(idSesi, idSiswa);
     loadDebtors();
   }
@@ -1966,9 +2077,14 @@ async function payAllDebtorSessions(debtor, btnEl) {
   const sesiList = debtor.sesiList || [];
   if (sesiList.length === 0) return;
 
-  if (!confirm(`Tandai lunas SEMUA iuran (${debtor.jumlahSesi} sesi) untuk ${debtor.nama} sebesar total Rp${debtor.totalTunggakan.toLocaleString('id-ID')}?`)) {
-    return;
-  }
+  const agreed = await openConfirmModal({
+    title: 'Pelunasan Semua Tunggakan',
+    message: `Tandai lunas SEMUA iuran (${debtor.jumlahSesi} sesi) untuk ${debtor.nama} sebesar total Rp${debtor.totalTunggakan.toLocaleString('id-ID')}?`,
+    confirmText: 'Ya, Lunasi Semua',
+    cancelText: 'Batal',
+    variant: 'success'
+  });
+  if (!agreed) return;
 
   const originalHtml = btnEl.innerHTML;
   btnEl.disabled = true;
@@ -2079,8 +2195,23 @@ function renderSessionsManage() {
     return;
   }
 
+  const monthFilter = filterSessionMonth ? filterSessionMonth.value.trim() : '';
+  const statusFilter = filterSessionStatus ? filterSessionStatus.value.trim() : '';
+
+  const filteredSesi = appData.sesi.filter(s => {
+    const tglEfektif = s.tglEfektif || s.tglRencana || '';
+    if (monthFilter && !tglEfektif.startsWith(monthFilter)) return false;
+    if (statusFilter && s.statusSesi !== statusFilter) return false;
+    return true;
+  });
+
+  if (filteredSesi.length === 0) {
+    sessionsManageList.innerHTML = '<p style="font-size: 0.85rem; color: var(--text-muted); text-align: center; padding: 16px 0;">Tidak ada jadwal yang cocok dengan filter bulan/status ini.</p>';
+    return;
+  }
+
   sessionsManageList.innerHTML = '';
-  appData.sesi.forEach(s => {
+  filteredSesi.forEach(s => {
     const item = document.createElement('div');
     item.className = 'session-manage-item';
     const isTerlaksana = s.statusSesi === 'Terlaksana';
@@ -2090,7 +2221,7 @@ function renderSessionsManage() {
     item.innerHTML = `
       <div class="session-manage-header">
         <div>
-          <strong style="color: var(--primary); font-size: 0.95rem;">${escapeHtml(formatNamaLatihan(s.jenis))}</strong>
+          <strong style="color: var(--primary); font-size: 0.95rem;">${escapeHtml(formatNamaLatihan(s.jenis, s.keterangan))}</strong>
           <div style="font-size: 0.75rem; color: var(--text-muted);">${escapeHtml(s.idSesi)}</div>
         </div>
         <span class="${statusClass}" style="font-size: 0.75rem; padding: 3px 8px;">${escapeHtml(s.statusSesi)}</span>
@@ -2114,7 +2245,7 @@ function renderSessionsManage() {
 
 function openSessionEditModal(s) {
   editSessionId.value = s.idSesi;
-  modalSessionTitle.textContent = `Ubah Jadwal Latihan: ${formatNamaLatihan(s.jenis)}`;
+  modalSessionTitle.textContent = `Ubah Jadwal Latihan: ${formatNamaLatihan(s.jenis, s.keterangan)}`;
   editSessionStatus.value = s.statusSesi || 'Terjadwal';
   editSessionActualDate.value = s.tglAktual || s.tglRencana || '';
   editSessionKeterangan.value = s.keterangan || '';

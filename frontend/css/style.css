@@ -1340,6 +1340,57 @@ label {
   white-space: nowrap;
 }
 
+/* Auto Lunas toggle pill */
+.auto-paid-toggle.active {
+  background: var(--success-bg);
+  border-color: var(--success);
+  color: var(--success);
+}
+
+/* Banner informasi sesi terkunci di scanner */
+.session-locked-banner {
+  background: var(--warning-bg);
+  border: 1.5px solid var(--warning);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  color: var(--warning);
+  font-size: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.session-locked-banner-title {
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Baris filter/pencarian untuk Tunggakan & Kelola Sesi */
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+  align-items: center;
+}
+
+.filter-row .form-control {
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: 0.88rem;
+  flex: 1 1 140px;
+}
+
+.inline-svg-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  vertical-align: -2px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

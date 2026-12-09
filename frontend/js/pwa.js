@@ -2,12 +2,19 @@
 (function () {
   'use strict';
 
-  // 1. Registrasi Service Worker
+  // 1. Registrasi Service Worker & deteksi pembaruan otomatis
   if ('serviceWorker' in navigator) {
+    let refreshing = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (refreshing) return;
+      refreshing = true;
+      window.location.reload();
+    });
+
     window.addEventListener('load', () => {
       navigator.serviceWorker.register('./sw.js')
         .then((reg) => {
-          console.log('[PWA] Service Worker aktif:', reg.scope);
+          reg.update().catch(() => {});
         })
         .catch((err) => {
           console.warn('[PWA] Registrasi Service Worker gagal:', err);

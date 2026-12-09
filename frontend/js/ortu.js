@@ -5,7 +5,7 @@
  * ATURAN KEAMANAN: Bebas dari segala bentuk nominal uang!
  */
 
-const API_URL = 'https://script.google.com/macros/s/AKfycbzEJ0Gg3sbDU4YRk-nqwWPDab5-IAVYp-QddwFpUPRt8fOpmdrYN--B0VouKemwnGGEJw/exec';
+// API_URL, COACH_WA_PHONE, dan helper format tersedia dari common.js
 
 // State
 let parentAuth = {
@@ -46,42 +46,19 @@ const parentUnpaidNoticeText = document.getElementById('parentUnpaidNoticeText')
 const totalRiwayatCount = document.getElementById('totalRiwayatCount');
 const parentSessionList = document.getElementById('parentSessionList');
 const parentFilterBtns = document.querySelectorAll('[data-parent-filter]');
-
-// Helpers
-
-function escapeHtml(str) {
-  return String(str || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-function formatTanggalIndo(ymd) {
-  if (!ymd) return '-';
-  const parts = String(ymd).split('-');
-  if (parts.length < 3) return ymd;
-  const y = parseInt(parts[0], 10);
-  const m = parseInt(parts[1], 10) - 1;
-  const d = parseInt(parts[2], 10);
-  const dateObj = new Date(y, m, d);
-  if (isNaN(dateObj.getTime())) return ymd;
-  const hariArr = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
-  const bulanArr = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-  return `${hariArr[dateObj.getDay()]}, ${d} ${bulanArr[m]} ${y}`;
-}
-
-function formatNamaLatihan(jenis) {
-  const j = String(jenis || '').toLowerCase();
-  if (j === 'khusus') return 'Latihan Khusus TC / Tanding';
-  if (j === 'ujian') return 'Ujian Kenaikan Tingkat';
-  return 'Latihan Reguler Sabtu Malam';
-}
+const waHelpLink = document.getElementById('waHelpLink');
 
 // Inisialisasi
 
 document.addEventListener('DOMContentLoaded', () => {
+  if (waHelpLink && typeof COACH_WA_PHONE === 'string' && COACH_WA_PHONE.trim()) {
+    const waDigits = formatWaPhone(COACH_WA_PHONE);
+    if (waDigits) {
+      const msg = "Assalamu'alaikum Pelatih Putra Setia Rawa Bebek, saya wali murid ingin menanyakan ID dan PIN untuk memantau absensi ananda.";
+      waHelpLink.href = `https://wa.me/${waDigits}?text=${encodeURIComponent(msg)}`;
+    }
+  }
+
   if (parentAuth.idSiswa && parentAuth.pin) {
     loadParentPortal(parentAuth.idSiswa, parentAuth.pin, false);
   } else {
@@ -92,6 +69,7 @@ document.addEventListener('DOMContentLoaded', () => {
   btnLogoutParent.addEventListener('click', handleParentLogout);
 
   if (btnRefreshParent) {
+    const refreshIcon = '<svg class="inline-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>';
     btnRefreshParent.addEventListener('click', async () => {
       if (!parentAuth.idSiswa || !parentAuth.pin) return;
       btnRefreshParent.disabled = true;
@@ -100,7 +78,7 @@ document.addEventListener('DOMContentLoaded', () => {
         await loadParentPortal(parentAuth.idSiswa, parentAuth.pin, false);
       } finally {
         btnRefreshParent.disabled = false;
-        btnRefreshParent.textContent = '🔄 Perbarui Data Terbaru';
+        btnRefreshParent.innerHTML = `${refreshIcon}<span>Perbarui Data Terbaru</span>`;
       }
     });
   }
@@ -145,8 +123,15 @@ async function handleParentLogin(e) {
   }
 }
 
-function handleParentLogout() {
-  if (confirm('Keluar dari Portal Wali Murid?')) {
+async function handleParentLogout() {
+  const agreed = await openConfirmModal({
+    title: 'Keluar Portal Wali Murid',
+    message: 'Apakah Anda ingin keluar dari Portal Wali Murid PS. RaBek?',
+    confirmText: 'Ya, Keluar',
+    cancelText: 'Tetap Masuk',
+    variant: 'danger'
+  });
+  if (agreed) {
     localStorage.removeItem('parent_id_siswa');
     localStorage.removeItem('parent_pin');
     parentAuth.idSiswa = null;
@@ -281,7 +266,7 @@ function renderParentHistory() {
 
     let hadirBadge = '';
     if (item.statusHadir === 'Hadir') {
-      hadirBadge = '<span class="badge-paid" style="font-size: 0.75rem;">Hadir ✓</span>';
+      hadirBadge = '<span class="badge-paid" style="font-size: 0.75rem;">Hadir</span>';
     } else if (item.statusHadir === 'Izin') {
       hadirBadge = '<span class="badge-izin" style="font-size: 0.75rem; padding: 3px 8px; border-radius: 20px; font-weight: 700;">Izin</span>';
     } else if (item.statusHadir === 'Sakit') {
@@ -292,13 +277,14 @@ function renderParentHistory() {
 
     let bayarBadge = '';
     if (item.statusBayar === 'Lunas') {
-      bayarBadge = '<span class="badge-paid" style="font-size: 0.72rem; padding: 2px 7px;">Kas: Lunas ✓</span>';
+      bayarBadge = '<span class="badge-paid" style="font-size: 0.72rem; padding: 2px 7px;">Kas: Lunas</span>';
     } else if (item.statusBayar === 'Belum') {
       bayarBadge = '<span class="badge-unpaid" style="font-size: 0.72rem; padding: 2px 7px;">Kas: Belum Lunas</span>';
     }
 
     const isKhusus = item.jenis === 'Khusus';
     const badgeCls = isKhusus ? 'badge-khusus' : 'badge-umum';
+    const calSvg = '<svg class="inline-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>';
 
     el.innerHTML = `
       <div>
@@ -306,7 +292,7 @@ function renderParentHistory() {
           ${escapeHtml(formatNamaLatihan(item.jenis))}
         </div>
         <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 3px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-          <span>📅 ${escapeHtml(formatTanggalIndo(item.tanggal))}</span>
+          <span style="display: inline-flex; align-items: center; gap: 4px;">${calSvg}${escapeHtml(formatTanggalIndo(item.tanggal))}</span>
           <span class="session-badge ${badgeCls}" style="font-size: 0.68rem; padding: 1px 6px;">${escapeHtml(item.jenis)}</span>
         </div>
       </div>

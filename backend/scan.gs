@@ -70,9 +70,10 @@ function getBootstrap(body, namaPelatih) {
  * 7. Tulis 1 baris ke Absensi: Hadir, Tarif sesi, Belum, Jumlah_Dibayar = 0.
  */
 function handleScan(body, namaPelatih) {
-  var idSesi  = body.idSesi;
-  var idSiswa = body.idSiswa;
-  var confirm = body.confirm === true;
+  var idSesi   = body.idSesi;
+  var idSiswa  = body.idSiswa;
+  var confirm  = body.confirm === true;
+  var autoPaid = body.autoPaid === true;
 
   // 1. Validasi format ID Siswa
   if (!idSiswa || typeof idSiswa !== 'string' || !isValidStudentId(idSiswa.trim())) {
@@ -93,6 +94,12 @@ function handleScan(body, namaPelatih) {
   }
   if (sesi.statusSesi === 'Batal') {
     return jsonResponse(false, 'session_cancelled', 'Sesi ini telah dibatalkan.', {
+      idSesi: idSesi,
+      statusSesi: sesi.statusSesi
+    });
+  }
+  if (sesi.statusSesi === 'Terlaksana') {
+    return jsonResponse(false, 'session_closed', 'Sesi ini sudah selesai dan dikunci. Ubah status ke Terjadwal di menu Sesi jika ingin mencatat susulan.', {
       idSesi: idSesi,
       statusSesi: sesi.statusSesi
     });
@@ -155,6 +162,7 @@ function handleScan(body, namaPelatih) {
     // Buat baris baru
     var nowTimestamp = formatTimestampWIB(new Date());
     var tarifSesi = Number(sesi.tarif) || 0;
+    var isPaidNow = autoPaid && tarifSesi > 0;
 
     var newRecord = {
       timestamp:     nowTimestamp,
@@ -164,10 +172,10 @@ function handleScan(body, namaPelatih) {
       jenis:         sesi.jenis,
       statusHadir:   'Hadir',
       tarif:         tarifSesi,
-      statusBayar:   'Belum',
-      jumlahDibayar: 0,
-      metode:        '',
-      tglBayar:      '',
+      statusBayar:   isPaidNow ? 'Lunas' : 'Belum',
+      jumlahDibayar: isPaidNow ? tarifSesi : 0,
+      metode:        isPaidNow ? 'Tunai' : '',
+      tglBayar:      isPaidNow ? todayWIB() : '',
       dicatatOleh:   namaPelatih
     };
 
@@ -226,10 +234,22 @@ function setAttendance(body, namaPelatih) {
     return jsonResponse(false, 'unknown_student', 'Format ID Siswa tidak valid.', null);
   }
 
-  // Cek sesi ada
+  // Cek sesi ada dan belum dikunci/dibatalkan
   var sesi = getSesiById(idSesi);
   if (!sesi) {
     return jsonResponse(false, 'not_found', 'Sesi tidak ditemukan.', null);
+  }
+  if (sesi.statusSesi === 'Batal') {
+    return jsonResponse(false, 'session_cancelled', 'Sesi ini telah dibatalkan.', {
+      idSesi: idSesi,
+      statusSesi: sesi.statusSesi
+    });
+  }
+  if (sesi.statusSesi === 'Terlaksana') {
+    return jsonResponse(false, 'session_closed', 'Sesi ini sudah selesai dan dikunci. Ubah status ke Terjadwal di menu Sesi jika ingin mencatat susulan.', {
+      idSesi: idSesi,
+      statusSesi: sesi.statusSesi
+    });
   }
 
   // Cek siswa ada

@@ -15,7 +15,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="PS. RaBek">
 
-  <link rel="stylesheet" href="css/style.css?v=3.4">
+  <link rel="stylesheet" href="css/style.css?v=3.5">
   <!-- html5-qrcode pinned version 2.3.8 -->
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 </head>
@@ -102,7 +102,8 @@
           <!-- Tombol Ganti Sesi -->
           <div style="margin-top: 10px;">
             <button id="btnToggleSessionSelect" type="button" class="btn btn-secondary btn-sm" style="width: 100%;" aria-label="Buka pilihan jadwal latihan">
-              <span>🔄 Ganti Jadwal Latihan</span>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>
+              <span>Ganti Jadwal Latihan</span>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
             </button>
             <div id="sessionSelectContainer" class="hidden" style="margin-top: 10px;">
@@ -122,6 +123,12 @@
                 <span id="fastScanLabel">Mode Kilat</span>
               </button>
 
+              <!-- Auto Lunas Toggle (Scan & Langsung Lunas Tunai) -->
+              <button id="btnAutoPaidToggle" type="button" class="fast-scan-toggle auto-paid-toggle" title="Scan otomatis tandai lunas tunai" aria-pressed="false" aria-label="Aktifkan mode scan langsung lunas tunai">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+                <span id="autoPaidLabel">Auto Lunas</span>
+              </button>
+
               <!-- Flashlight / Senter Toggle -->
               <button id="btnFlashlight" type="button" class="btn btn-secondary btn-icon" title="Nyalakan/Matikan Senter" aria-label="Nyalakan atau matikan senter kamera">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><line x1="12" y1="2" x2="12" y2="5"></line><line x1="12" y1="19" x2="12" y2="22"></line><line x1="4.93" y1="4.93" x2="7.05" y2="7.05"></line><line x1="16.95" y1="16.95" x2="19.07" y2="19.07"></line><line x1="2" y1="12" x2="5" y2="12"></line><line x1="19" y1="12" x2="22" y2="12"></line><line x1="4.93" y1="19.07" x2="7.05" y2="16.95"></line><line x1="16.95" y1="7.05" x2="19.07" y2="4.93"></line></svg>
@@ -130,6 +137,16 @@
               <!-- Jeda / Nyalakan Kamera -->
               <button id="btnToggleCamera" type="button" class="btn btn-secondary btn-sm">Jeda Kamera</button>
             </div>
+          </div>
+
+          <!-- Pemberitahuan jika sesi aktif berstatus Terlaksana / Terkunci -->
+          <div id="sessionLockedNotice" class="session-locked-banner hidden" role="status">
+            <div class="session-locked-banner-title">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+              <span>Presensi Sesi Ini Sudah Dikunci</span>
+            </div>
+            <div>Jadwal ini berstatus Terlaksana. Pilih jadwal lain untuk mulai scan, atau buka kembali statusnya di menu Sesi.</div>
+            <button id="btnLockedSwitchSession" type="button" class="btn btn-secondary btn-sm" style="width: 100%;">Pilih Jadwal Latihan Lain</button>
           </div>
 
           <!-- Kotak Kamera html5-qrcode -->
@@ -280,8 +297,8 @@
           <!-- Tombol Salin Rekap WA -->
           <div style="margin-top: 16px; border-top: 1px solid var(--border); padding-top: 14px;">
             <button id="btnCopyReportWA" class="btn-copy-report" type="button" aria-label="Salin Rekap Kas untuk WhatsApp">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect></svg>
-              <span>📋 Salin Rekap Kas untuk Grup WhatsApp</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect></svg>
+              <span>Salin Rekap Kas untuk Grup WhatsApp</span>
             </button>
           </div>
         </div>
@@ -298,6 +315,10 @@
             <button id="btnRefreshDebtors" type="button" class="btn btn-secondary btn-icon" title="Perbarui daftar belum lunas" aria-label="Perbarui daftar siswa belum bayar kas">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
             </button>
+          </div>
+
+          <div class="filter-row">
+            <input type="search" id="inputSearchDebtors" class="form-control" placeholder="Cari nama atau ID siswa..." aria-label="Cari siswa belum bayar kas">
           </div>
 
           <!-- Kontainer Kartu Penunggak -->
@@ -325,6 +346,18 @@
           <p style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 12px;">
             Atur jadwal latihan mingguan, geser tanggal latihan jika perlu, atau tambah jadwal baru.
           </p>
+
+          <div class="filter-row">
+            <input type="month" id="filterSessionMonth" class="form-control" aria-label="Filter bulan jadwal latihan">
+            <select id="filterSessionStatus" class="form-control" aria-label="Filter status jadwal latihan">
+              <option value="">Semua Status</option>
+              <option value="Terjadwal">Terjadwal</option>
+              <option value="Terlaksana">Terlaksana</option>
+              <option value="Ditunda">Ditunda</option>
+              <option value="Batal">Batal</option>
+            </select>
+            <button id="btnResetSessionFilter" type="button" class="btn btn-secondary btn-sm">Semua</button>
+          </div>
 
           <div id="sessionsManageList">
             <p style="font-size: 0.85rem; color: var(--text-muted); text-align: center; padding: 12px 0;">Memuat jadwal sesi latihan...</p>
@@ -387,8 +420,8 @@
           <div class="form-group" style="margin-bottom: 12px;">
             <label for="newSessionJenis" style="font-size: 0.85rem; font-weight: 600;">Jenis Latihan</label>
             <select id="newSessionJenis" class="form-control">
-              <option value="Umum">Latihan Reguler Sabtu Malam (Rp 15.000)</option>
-              <option value="Khusus">Latihan Khusus TC / Tanding (Rp 5.000)</option>
+              <option value="Umum">Latihan Reguler (Rp 15.000)</option>
+              <option value="Khusus">Latihan Khusus TC (Rp 5.000)</option>
               <option value="Ujian">Ujian Kenaikan Tingkat (Rp 15.000)</option>
             </select>
           </div>
@@ -475,7 +508,8 @@
     </button>
   </nav>
 
-  <script src="js/app.js?v=3.4"></script>
-  <script src="js/pwa.js?v=2.0"></script>
+  <script src="js/common.js?v=1.0"></script>
+  <script src="js/app.js?v=3.5"></script>
+  <script src="js/pwa.js?v=2.1"></script>
 </body>
 </html>

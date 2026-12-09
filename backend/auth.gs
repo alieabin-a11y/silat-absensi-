@@ -16,6 +16,10 @@ var TOKEN_EXPIRY_MS = 30 * 24 * 60 * 60 * 1000;
 var PARENT_MAX_ATTEMPTS = 5;
 var PARENT_LOCKOUT_SECONDS = 15 * 60; // 900 detik
 
+// Rate limit pelatih: 5 percobaan salah dalam 15 menit
+var COACH_MAX_ATTEMPTS = 5;
+var COACH_LOCKOUT_SECONDS = 15 * 60;
+
 // ─────────────────────────────────────────────
 // Login pelatih
 // ─────────────────────────────────────────────
@@ -43,9 +47,19 @@ function coachLogin(body) {
 
   // Ambil passcode dari Script Properties (bukan dari kode)
   var props = PropertiesService.getScriptProperties();
-  
+
   // Dukung passcode spesifik per pelatih (misal COACH_PASSCODE_Basyair) atau passcode umum COACH_PASSCODE
   var cleanName = namaPelatih.trim().replace(/\s+/g, '_');
+  var coachCacheKey = 'COACH_ATTEMPTS_' + cleanName;
+  var cache = CacheService.getScriptCache();
+  var attemptsRaw = cache.get(coachCacheKey);
+  var attempts = attemptsRaw ? parseInt(attemptsRaw, 10) : 0;
+
+  if (attempts >= COACH_MAX_ATTEMPTS) {
+    logInfo('coachLogin rate-limited: nama=' + namaPelatih.substring(0, 20));
+    return jsonResponse(false, 'rate_limited', 'Terlalu banyak percobaan salah. Coba lagi dalam 15 menit.', null);
+  }
+
   var specificPasscode = props.getProperty('COACH_PASSCODE_' + cleanName) || props.getProperty('COACH_PASSCODE_' + namaPelatih.trim());
   var defaultPasscode = props.getProperty('COACH_PASSCODE');
   var storedPasscode = specificPasscode || defaultPasscode;
@@ -57,10 +71,13 @@ function coachLogin(body) {
 
   // Bandingkan passcode (constant-time tidak tersedia di GAS, tapi input sudah dibatasi)
   if (passcode !== storedPasscode) {
+    cache.put(coachCacheKey, String(attempts + 1), COACH_LOCKOUT_SECONDS);
     logInfo('coachLogin gagal: passcode salah untuk nama=' + namaPelatih.substring(0, 20));
     // Pesan seragam (jangan beri tahu apakah passcode atau nama yang salah)
     return jsonResponse(false, 'unauthorized', 'Passcode salah. Coba lagi.', null);
   }
+
+  cache.remove(coachCacheKey);
 
   // Buat token baru
   var token = generateToken();
