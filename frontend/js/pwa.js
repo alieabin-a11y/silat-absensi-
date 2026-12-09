@@ -76,7 +76,7 @@
     banner.innerHTML = `
       <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
         <div style="display: flex; align-items: center; gap: 10px;">
-          <img src="icons/icon-192.png" alt="Logo PS. RaBek" style="width: 38px; height: 38px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.4); flex-shrink: 0; background: #fff;">
+          <img src="icons/icon-192.png?v=2" alt="Logo PS. RaBek" style="width: 38px; height: 38px; border-radius: 10px; border: 1px solid rgba(212,175,55,0.55); flex-shrink: 0; background: #5A0D10;">
           <div style="line-height: 1.25;">
             <div style="font-weight: 700; font-size: 0.85rem; color: #FDE68A;">Pasang PS. RaBek di HP</div>
             <div style="font-size: 0.72rem; color: #E2E8F0; margin-top: 2px;">Buka absensi lebih cepat dari layar utama</div>

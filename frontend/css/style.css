@@ -102,8 +102,10 @@ body {
   height: 44px;
   border-radius: 50%;
   object-fit: cover;
-  border: 2px solid var(--primary);
+  border: none;
+  background: #5A0D10;
   box-shadow: 0 2px 6px var(--primary-glow);
+  flex-shrink: 0;
 }
 
 .brand-title {
