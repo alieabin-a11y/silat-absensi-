@@ -34,6 +34,7 @@ let currentRosterFilter = 'hadir'; // 'hadir' | 'belum' | 'semua'
 let cachedRevenueData = null; // Cache data pendapatan bulanan untuk Salin WA
 let cachedDebtorsData = null; // Cache data tunggakan untuk filter pencarian cepat
 let supportsBulkMarkPaid = null; // Deteksi endpoint bulkMarkPaid pada backend
+let lastModalTriggerEl = null; // Mengembalikan fokus keyboard saat modal ditutup
 
 // Audio & Vibration Feedback
 
@@ -102,10 +103,13 @@ function vibrate(pattern = [150]) {
   }
 }
 
-function showScanToast(type, title, desc, duration = 1800) {
+function showScanToast(type, title, desc, duration) {
   const container = document.getElementById('toastContainer');
   if (!container) return;
   const safeType = ['success', 'duplicate', 'warning', 'info', 'error'].includes(type) ? type : 'info';
+  const effectiveDuration = typeof duration === 'number'
+    ? duration
+    : (safeType === 'success' ? 2000 : 3800);
   const toast = document.createElement('div');
   toast.className = `scan-toast ${safeType}`;
   const iconSvg = safeType === 'success'
@@ -123,9 +127,9 @@ function showScanToast(type, title, desc, duration = 1800) {
   `;
   container.appendChild(toast);
   setTimeout(() => {
-    toast.style.animation = 'toastOut 0.3s forwards';
-    setTimeout(() => toast.remove(), 300);
-  }, duration);
+    toast.style.animation = 'toastOut 0.18s forwards';
+    setTimeout(() => toast.remove(), 200);
+  }, effectiveDuration);
 }
 
 // API Call Helper
@@ -258,6 +262,9 @@ const btnPickerCreateSession = document.getElementById('btnPickerCreateSession')
 // Inisialisasi Aplikasi
 
 document.addEventListener('DOMContentLoaded', () => {
+  if (typeof initOfflineBanner === 'function') initOfflineBanner();
+  if (typeof initPasswordToggles === 'function') initPasswordToggles();
+
   if (currentUser.token && currentUser.nama) {
     initDashboard();
   } else {
@@ -533,6 +540,11 @@ async function initDashboard() {
     populateSessionDropdown();
     startCamera();
 
+    const initialHash = (window.location && window.location.hash) ? window.location.hash.replace('#', '') : '';
+    if (['panePendapatan', 'paneTunggakan', 'paneKelolaSesi'].includes(initialHash)) {
+      switchTab(initialHash);
+    }
+
     // M4: Set default bulan di input
     if (inputMonthRevenue && appData.today) {
       inputMonthRevenue.value = appData.today.substring(0, 7);
@@ -638,13 +650,17 @@ function populateSessionDropdown() {
 
 function openSessionPickerModal() {
   if (!sessionPickerModal) return;
+  lastModalTriggerEl = document.activeElement;
   renderSessionPicker();
   sessionPickerModal.classList.remove('hidden');
+  if (typeof focusFirstInModal === 'function') focusFirstInModal(sessionPickerModal);
 }
 
 function closeSessionPickerModal() {
   if (!sessionPickerModal) return;
   sessionPickerModal.classList.add('hidden');
+  if (typeof restoreModalFocus === 'function') restoreModalFocus(lastModalTriggerEl);
+  lastModalTriggerEl = null;
 }
 
 function renderSessionPicker() {
@@ -941,11 +957,15 @@ function openScanModal(iconType, title, studentName, studentMeta, statusHtml, ac
     modalActions.appendChild(btn);
   });
 
+  lastModalTriggerEl = document.activeElement;
   scanModal.classList.remove('hidden');
+  if (typeof focusFirstInModal === 'function') focusFirstInModal(scanModal);
 }
 
 function closeScanModal() {
   scanModal.classList.add('hidden');
+  if (typeof restoreModalFocus === 'function') restoreModalFocus(lastModalTriggerEl);
+  lastModalTriggerEl = null;
 }
 
 function onScanSuccess(decodedText, decodedResult) {
@@ -1765,6 +1785,9 @@ function switchTab(tabId) {
   });
 
   window.scrollTo({ top: 0, behavior: 'instant' });
+  if (window.history && typeof window.history.replaceState === 'function') {
+    try { window.history.replaceState(null, '', '#' + tabId); } catch (e) {}
+  }
 
   if (tabId === 'panePresensi') {
     resumeScanner();
@@ -1789,13 +1812,13 @@ async function loadRevenueMonth(month) {
     month = appData.today ? appData.today.substring(0, 7) : new Date().toISOString().substring(0, 7);
   }
   cachedRevenueData = null;
-  tableRevenuePerSesiBody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: var(--text-muted); padding: 12px 0;">Memuat pendapatan...</td></tr>';
+  tableRevenuePerSesiBody.innerHTML = '<tr><td colspan="5"><div class="skeleton-line w-85" style="margin: 6px 0;"></div><div class="skeleton-line w-60" style="margin: 6px 0;"></div></td></tr>';
   try {
     const res = await apiRequest('revenueMonth', { bulan: month });
     if (res.ok && res.data) {
       renderRevenueData(res.data, month);
     } else {
-      tableRevenuePerSesiBody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--danger); padding: 12px 0;">${res.message || 'Gagal memuat data.'}</td></tr>`;
+      tableRevenuePerSesiBody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--danger); padding: 12px 0;">${escapeHtml(res.message || 'Gagal memuat data.')}</td></tr>`;
     }
   } catch (err) {
     tableRevenuePerSesiBody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: var(--danger); padding: 12px 0;">Koneksi gagal.</td></tr>';
@@ -1954,8 +1977,10 @@ function buildWaBillingUrl(debtor) {
 }
 
 async function loadDebtors() {
-  debtorsList.innerHTML = '<p style="font-size: 0.85rem; color: var(--text-muted); text-align: center; padding: 12px 0;">Memuat daftar siswa belum bayar kas...</p>';
-  debtorSummaryText.textContent = 'Memuat...';
+  debtorsList.innerHTML = typeof renderSkeletonRows === 'function'
+    ? renderSkeletonRows(3)
+    : '<p style="font-size: 0.85rem; color: var(--text-muted); text-align: center; padding: 12px 0;">Memuat daftar siswa belum bayar kas...</p>';
+  debtorSummaryText.textContent = 'Memuat catatan kas...';
   try {
     const res = await apiRequest('debtors');
     if (res.ok && res.data) {
@@ -2173,7 +2198,9 @@ async function payAllDebtorSessions(debtor, btnEl) {
 
 async function refreshSessionsFromServer() {
   if (btnRefreshSessions) btnRefreshSessions.disabled = true;
-  sessionsManageList.innerHTML = '<p style="font-size: 0.85rem; color: var(--text-muted); text-align: center; padding: 12px 0;">Memperbarui jadwal dari server...</p>';
+  sessionsManageList.innerHTML = typeof renderSkeletonRows === 'function'
+    ? renderSkeletonRows(3)
+    : '<p style="font-size: 0.85rem; color: var(--text-muted); text-align: center; padding: 12px 0;">Memperbarui jadwal dari server...</p>';
   try {
     const res = await apiRequest('bootstrap');
     if (res.ok && res.data) {
@@ -2255,16 +2282,20 @@ function renderSessionsManage() {
 }
 
 function openSessionEditModal(s) {
+  lastModalTriggerEl = document.activeElement;
   editSessionId.value = s.idSesi;
   modalSessionTitle.textContent = `Ubah Jadwal Latihan: ${formatNamaLatihan(s.jenis, s.keterangan)}`;
   editSessionStatus.value = s.statusSesi || 'Terjadwal';
   editSessionActualDate.value = s.tglAktual || s.tglRencana || '';
   editSessionKeterangan.value = s.keterangan || '';
   sessionModal.classList.remove('hidden');
+  if (typeof focusFirstInModal === 'function') focusFirstInModal(sessionModal);
 }
 
 function closeSessionEditModal() {
   sessionModal.classList.add('hidden');
+  if (typeof restoreModalFocus === 'function') restoreModalFocus(lastModalTriggerEl);
+  lastModalTriggerEl = null;
 }
 
 async function handleSaveSessionEdit() {
@@ -2310,6 +2341,7 @@ async function handleSaveSessionEdit() {
 // Buat Sesi Baru (Create Session)
 
 function openCreateSessionModal() {
+  lastModalTriggerEl = document.activeElement;
   const now = new Date();
   const yyyy = now.getFullYear();
   const mm = String(now.getMonth() + 1).padStart(2, '0');
@@ -2318,11 +2350,16 @@ function openCreateSessionModal() {
   if (newSessionJenis) newSessionJenis.value = 'Umum';
   if (newSessionTarif) newSessionTarif.value = (appData.tarif && appData.tarif.umum) || 15000;
   if (newSessionKeterangan) newSessionKeterangan.value = 'Latihan Rutin Umum';
-  if (createSessionModal) createSessionModal.classList.remove('hidden');
+  if (createSessionModal) {
+    createSessionModal.classList.remove('hidden');
+    if (typeof focusFirstInModal === 'function') focusFirstInModal(createSessionModal);
+  }
 }
 
 function closeCreateSessionModal() {
   if (createSessionModal) createSessionModal.classList.add('hidden');
+  if (typeof restoreModalFocus === 'function') restoreModalFocus(lastModalTriggerEl);
+  lastModalTriggerEl = null;
 }
 
 function handleNewSessionJenisChange() {

@@ -51,6 +51,9 @@ const waHelpLink = document.getElementById('waHelpLink');
 // Inisialisasi
 
 document.addEventListener('DOMContentLoaded', () => {
+  if (typeof initOfflineBanner === 'function') initOfflineBanner();
+  if (typeof initPasswordToggles === 'function') initPasswordToggles();
+
   if (waHelpLink && typeof COACH_WA_PHONE === 'string' && COACH_WA_PHONE.trim()) {
     const waDigits = formatWaPhone(COACH_WA_PHONE);
     if (waDigits) {
@@ -74,6 +77,9 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!parentAuth.idSiswa || !parentAuth.pin) return;
       btnRefreshParent.disabled = true;
       btnRefreshParent.textContent = 'Memperbarui...';
+      if (parentSessionList && typeof renderSkeletonRows === 'function') {
+        parentSessionList.innerHTML = renderSkeletonRows(3);
+      }
       try {
         await loadParentPortal(parentAuth.idSiswa, parentAuth.pin, false);
       } finally {
@@ -98,11 +104,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // Auth / Login
 
-function showParentLogin() {
+function showParentLogin(clearPin = false) {
   loginParentSection.classList.remove('hidden');
   portalParentSection.classList.add('hidden');
   parentHeaderProfile.classList.add('hidden');
-  inputStudentPin.value = '';
+  if (clearPin && inputStudentPin) {
+    inputStudentPin.value = '';
+  }
 }
 
 async function handleParentLogin(e) {
@@ -137,7 +145,7 @@ async function handleParentLogout() {
     parentAuth.idSiswa = null;
     parentAuth.pin = null;
     cachedParentData = null;
-    showParentLogin();
+    showParentLogin(true);
   }
 }
 
@@ -170,13 +178,14 @@ async function loadParentPortal(idSiswa, pin, saveToStorage = false) {
       loginParentAlert.className = 'feedback-card feedback-danger';
       loginParentAlert.textContent = res.message || 'ID atau PIN salah.';
       loginParentAlert.style.display = 'block';
-      showParentLogin();
+      showParentLogin(true);
+      if (inputStudentPin) inputStudentPin.focus();
     }
   } catch (err) {
     loginParentAlert.className = 'feedback-card feedback-danger';
-    loginParentAlert.textContent = 'Gagal menghubungi server. Periksa koneksi internet Anda.';
+    loginParentAlert.textContent = 'Gagal menghubungi server. Periksa koneksi internet Anda lalu coba lagi.';
     loginParentAlert.style.display = 'block';
-    showParentLogin();
+    showParentLogin(false);
   }
 }
 

@@ -124,6 +124,7 @@ function openConfirmModal(options) {
       iconEl.style.color = 'var(--primary)';
     }
 
+    const previousFocus = document.activeElement;
     let settled = false;
     function cleanup(result) {
       if (settled) return;
@@ -133,6 +134,9 @@ function openConfirmModal(options) {
       cancelBtn.removeEventListener('click', onCancel);
       overlay.removeEventListener('click', onBackdrop);
       document.removeEventListener('keydown', onKeyDown);
+      if (previousFocus && typeof previousFocus.focus === 'function') {
+        try { previousFocus.focus(); } catch (e) {}
+      }
       resolve(result);
     }
 
@@ -142,7 +146,19 @@ function openConfirmModal(options) {
       if (e.target === overlay) cleanup(false);
     }
     function onKeyDown(e) {
-      if (e.key === 'Escape') cleanup(false);
+      if (e.key === 'Escape') {
+        cleanup(false);
+        return;
+      }
+      if (e.key === 'Tab') {
+        if (document.activeElement === acceptBtn && e.shiftKey) {
+          e.preventDefault();
+          cancelBtn.focus();
+        } else if (document.activeElement === cancelBtn && !e.shiftKey) {
+          e.preventDefault();
+          acceptBtn.focus();
+        }
+      }
     }
 
     acceptBtn.addEventListener('click', onAccept);
@@ -155,6 +171,67 @@ function openConfirmModal(options) {
   });
 }
 
+function initOfflineBanner() {
+  const banner = document.getElementById('offlineBanner');
+  if (!banner) return;
+  const sync = () => {
+    const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    banner.classList.toggle('hidden', !isOffline);
+  };
+  sync();
+  window.addEventListener('online', sync);
+  window.addEventListener('offline', sync);
+}
+
+function initPasswordToggles() {
+  const eyeOpenSvg = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>';
+  const eyeOffSvg = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>';
+
+  document.querySelectorAll('[data-toggle-password]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const targetId = btn.getAttribute('data-toggle-password');
+      const input = targetId ? document.getElementById(targetId) : null;
+      if (!input) return;
+      const showing = input.type === 'password';
+      input.type = showing ? 'text' : 'password';
+      btn.setAttribute('aria-pressed', showing ? 'true' : 'false');
+      const baseLabel = targetId === 'inputPasscode' ? 'passcode' : 'PIN';
+      btn.setAttribute('aria-label', showing ? `Sembunyikan ${baseLabel}` : `Tampilkan ${baseLabel}`);
+      btn.innerHTML = showing ? eyeOffSvg : eyeOpenSvg;
+    });
+  });
+}
+
+function renderSkeletonRows(count = 3) {
+  const n = Math.max(1, Math.min(6, count || 3));
+  let html = '<div role="status" aria-label="Memuat data">';
+  for (let i = 0; i < n; i++) {
+    html += `
+      <div class="skeleton-card" aria-hidden="true">
+        <div class="skeleton-line w-60"></div>
+        <div class="skeleton-line w-85"></div>
+        <div class="skeleton-line w-40"></div>
+      </div>
+    `;
+  }
+  html += '</div>';
+  return html;
+}
+
+function focusFirstInModal(modalEl) {
+  if (!modalEl) return;
+  const focusable = modalEl.querySelector('button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])');
+  if (focusable && typeof focusable.focus === 'function') {
+    try { focusable.focus(); } catch (e) {}
+  }
+}
+
+function restoreModalFocus(prevEl) {
+  if (prevEl && typeof prevEl.focus === 'function' && document.body.contains(prevEl)) {
+    try { prevEl.focus(); } catch (e) {}
+  }
+}
+
 window.PSRabek = {
   API_URL,
   COACH_WA_PHONE,
@@ -163,5 +240,10 @@ window.PSRabek = {
   formatTanggalPendekIndo,
   formatNamaLatihan,
   formatWaPhone,
-  openConfirmModal
+  openConfirmModal,
+  initOfflineBanner,
+  initPasswordToggles,
+  renderSkeletonRows,
+  focusFirstInModal,
+  restoreModalFocus
 };
