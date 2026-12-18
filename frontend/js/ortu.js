@@ -33,6 +33,7 @@ const parentBottomNav = document.getElementById('parentBottomNav');
 const waHelpLink = document.getElementById('waHelpLink');
 
 // DOM Elements - Tab Absensi
+const displayChildAvatar = document.getElementById('displayChildAvatar');
 const displayChildName = document.getElementById('displayChildName');
 const displayChildMeta = document.getElementById('displayChildMeta');
 const bannerNonaktif = document.getElementById('bannerNonaktif');
@@ -58,6 +59,7 @@ const parentPrestasiList = document.getElementById('parentPrestasiList');
 const prestasiModal = document.getElementById('prestasiModal');
 const prestasiModalTitle = document.getElementById('prestasiModalTitle');
 const prestasiModalSubtitle = document.getElementById('prestasiModalSubtitle');
+const btnClosePrestasiModal = document.getElementById('btnClosePrestasiModal');
 const prestasiFormAlert = document.getElementById('prestasiFormAlert');
 const editPrestasiId = document.getElementById('editPrestasiId');
 const inputNamaTurnamen = document.getElementById('inputNamaTurnamen');
@@ -67,9 +69,11 @@ const inputKategoriTurnamen = document.getElementById('inputKategoriTurnamen');
 const slotSertifikatBox = document.getElementById('slotSertifikatBox');
 const inputFileSertifikat = document.getElementById('inputFileSertifikat');
 const statusFileSertifikat = document.getElementById('statusFileSertifikat');
+const pillFileSertifikat = document.getElementById('pillFileSertifikat');
 const slotSkBox = document.getElementById('slotSkBox');
 const inputFileSkPrestasi = document.getElementById('inputFileSkPrestasi');
 const statusFileSkPrestasi = document.getElementById('statusFileSkPrestasi');
+const pillFileSkPrestasi = document.getElementById('pillFileSkPrestasi');
 const prestasiReverifyHint = document.getElementById('prestasiReverifyHint');
 const btnSavePrestasi = document.getElementById('btnSavePrestasi');
 const btnCancelPrestasi = document.getElementById('btnCancelPrestasi');
@@ -175,19 +179,21 @@ document.addEventListener('DOMContentLoaded', () => {
   btnLogoutParent.addEventListener('click', handleParentLogout);
 
   if (btnRefreshParent) {
-    const refreshIcon = '<svg class="inline-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>';
     btnRefreshParent.addEventListener('click', async () => {
       if (!parentAuth.idSiswa || !parentAuth.pin) return;
       btnRefreshParent.disabled = true;
-      btnRefreshParent.textContent = 'Memperbarui...';
+      btnRefreshParent.classList.add('is-spinning');
       if (parentSessionList && typeof renderSkeletonRows === 'function') {
         parentSessionList.innerHTML = renderSkeletonRows(3);
       }
       try {
-        await loadParentPortal(parentAuth.idSiswa, parentAuth.pin, false);
+        const refreshed = await loadParentPortal(parentAuth.idSiswa, parentAuth.pin, false);
+        if (refreshed) {
+          showParentToast('success', 'Data Diperbarui', 'Riwayat dan informasi ananda sudah paling baru.');
+        }
       } finally {
         btnRefreshParent.disabled = false;
-        btnRefreshParent.innerHTML = `${refreshIcon}<span>Perbarui Data Terbaru</span>`;
+        btnRefreshParent.classList.remove('is-spinning');
       }
     });
   }
@@ -221,6 +227,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (btnAddPrestasi) btnAddPrestasi.addEventListener('click', () => openPrestasiModal(null));
   if (btnSavePrestasi) btnSavePrestasi.addEventListener('click', handleSavePrestasi);
   if (btnCancelPrestasi) btnCancelPrestasi.addEventListener('click', closePrestasiModal);
+  if (btnClosePrestasiModal) btnClosePrestasiModal.addEventListener('click', closePrestasiModal);
   if (prestasiModal) {
     prestasiModal.addEventListener('click', (e) => {
       if (e.target === prestasiModal) closePrestasiModal();
@@ -228,10 +235,10 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   if (inputFileSertifikat) {
-    inputFileSertifikat.addEventListener('change', () => updateUploadSlotPreview(inputFileSertifikat, slotSertifikatBox, statusFileSertifikat, 'Sertifikat'));
+    inputFileSertifikat.addEventListener('change', () => updateUploadSlotPreview(inputFileSertifikat, slotSertifikatBox, statusFileSertifikat, pillFileSertifikat, 'Sertifikat'));
   }
   if (inputFileSkPrestasi) {
-    inputFileSkPrestasi.addEventListener('change', () => updateUploadSlotPreview(inputFileSkPrestasi, slotSkBox, statusFileSkPrestasi, 'Surat Keterangan'));
+    inputFileSkPrestasi.addEventListener('change', () => updateUploadSlotPreview(inputFileSkPrestasi, slotSkBox, statusFileSkPrestasi, pillFileSkPrestasi, 'Surat Keterangan'));
   }
 
   if (formParentBiodata) {
@@ -253,7 +260,13 @@ function switchParentTab(tabId) {
 
   const navBtns = document.querySelectorAll('[data-parent-tab]');
   navBtns.forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.parentTab === tabId);
+    const isActive = btn.dataset.parentTab === tabId;
+    btn.classList.toggle('active', isActive);
+    if (isActive) {
+      btn.setAttribute('aria-current', 'page');
+    } else {
+      btn.removeAttribute('aria-current');
+    }
   });
 
   ['paneOrtuAbsensi', 'paneOrtuPrestasi', 'paneOrtuBiodata'].forEach(id => {
@@ -347,18 +360,21 @@ async function loadParentPortal(idSiswa, pin, saveToStorage = false) {
       } else if (res.data.isNonaktif) {
         switchParentTab('paneOrtuAbsensi');
       }
+      return true;
     } else {
       loginParentAlert.className = 'feedback-card feedback-danger';
       loginParentAlert.textContent = res.message || 'ID atau PIN salah.';
       loginParentAlert.style.display = 'block';
       showParentLogin(true);
       if (inputStudentPin) inputStudentPin.focus();
+      return false;
     }
   } catch (err) {
     loginParentAlert.className = 'feedback-card feedback-danger';
     loginParentAlert.textContent = 'Gagal menghubungi server. Periksa koneksi internet Anda lalu coba lagi.';
     loginParentAlert.style.display = 'block';
     showParentLogin(false);
+    return false;
   }
 }
 
@@ -429,14 +445,32 @@ function renderParentPortal(data) {
   renderParentBiodata(s);
 }
 
+function getInitials(fullName) {
+  const parts = String(fullName || '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[1][0]).toUpperCase();
+}
+
 function updateProfileHeaderAndCard(s) {
   if (!s) return;
   headerStudentName.textContent = s.panggilan || s.nama;
   displayChildName.textContent = s.nama + (s.panggilan ? ` (${s.panggilan})` : '');
-  const metaParts = [`ID: ${s.idSiswa}`];
-  if (s.tingkatan) metaParts.push(`Tingkat ${s.tingkatan}`);
-  metaParts.push(`Status: ${s.status}`);
-  displayChildMeta.textContent = metaParts.join(' • ');
+
+  if (displayChildAvatar) {
+    const initials = getInitials(s.nama);
+    if (initials) {
+      displayChildAvatar.textContent = initials;
+    }
+  }
+
+  const chips = [`<span class="hero-meta-chip">${escapeHtml(s.idSiswa)}</span>`];
+  if (s.tingkatan) {
+    chips.push(`<span class="hero-meta-chip">${escapeHtml(s.tingkatan)}</span>`);
+  }
+  const isAktif = String(s.status || '').toLowerCase() === 'aktif';
+  chips.push(`<span class="hero-meta-chip">${isAktif ? '<span class="hero-status-dot" aria-hidden="true"></span>' : ''}${escapeHtml(s.status || 'Aktif')}</span>`);
+  displayChildMeta.innerHTML = chips.join('');
 }
 
 function renderParentHistory() {
@@ -471,35 +505,35 @@ function renderParentHistory() {
 
     let hadirBadge = '';
     if (item.statusHadir === 'Hadir') {
-      hadirBadge = '<span class="badge-paid" style="font-size: 0.75rem;">Hadir</span>';
+      hadirBadge = '<span class="badge-paid">Hadir</span>';
     } else if (item.statusHadir === 'Izin') {
-      hadirBadge = '<span class="badge-izin" style="font-size: 0.75rem; padding: 3px 8px; border-radius: 20px; font-weight: 700;">Izin</span>';
+      hadirBadge = '<span class="badge-izin">Izin</span>';
     } else if (item.statusHadir === 'Sakit') {
-      hadirBadge = '<span class="badge-sakit" style="font-size: 0.75rem; padding: 3px 8px; border-radius: 20px; font-weight: 700;">Sakit</span>';
+      hadirBadge = '<span class="badge-sakit">Sakit</span>';
     } else {
-      hadirBadge = '<span class="badge-absent" style="font-size: 0.75rem; padding: 3px 8px; border-radius: 20px; font-weight: 600;">Tidak Hadir</span>';
+      hadirBadge = '<span class="badge-absent">Tidak Hadir</span>';
     }
 
     let bayarBadge = '';
     if (item.statusBayar === 'Lunas') {
-      bayarBadge = '<span class="badge-paid" style="font-size: 0.72rem; padding: 2px 7px;">Kas: Lunas</span>';
+      bayarBadge = '<span class="badge-paid">Kas: Lunas</span>';
     } else if (item.statusBayar === 'Belum') {
-      bayarBadge = '<span class="badge-unpaid" style="font-size: 0.72rem; padding: 2px 7px;">Kas: Belum Lunas</span>';
+      bayarBadge = '<span class="badge-unpaid">Kas: Belum Lunas</span>';
     }
 
     const badgeInfo = getSessionBadgeInfo(item.jenis);
 
     el.innerHTML = `
       <div style="flex: 1; min-width: 0;">
-        <div style="font-weight: 800; font-size: 0.9rem; color: var(--text);">
+        <div class="parent-session-title">
           ${escapeHtml(formatNamaLatihan(item.jenis, item.keterangan))}
         </div>
-        <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 3px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+        <div class="parent-session-meta">
           <span style="display: inline-flex; align-items: center; gap: 4px;">${calSvg}${escapeHtml(formatTanggalIndo(item.tanggal))}</span>
-          <span class="session-badge ${badgeInfo.cls}" style="font-size: 0.68rem; padding: 1px 6px;">${escapeHtml(badgeInfo.label)}</span>
+          <span class="session-badge ${badgeInfo.cls}" style="font-size: 0.67rem; padding: 1px 7px;">${escapeHtml(badgeInfo.label)}</span>
         </div>
       </div>
-      <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0;">
+      <div class="parent-session-badges">
         ${hadirBadge}
         ${bayarBadge}
       </div>
@@ -544,12 +578,12 @@ function renderParentPrestasi() {
     card.className = `prestasi-card ${isVerified ? 'prestasi-card-verified' : 'prestasi-card-pending'}`;
 
     const sertifikatHtml = item.hasSertifikat
-      ? `<button type="button" class="doc-link-btn btn-view-parent-doc" data-doc-type="sertifikat">${docSvg}<span>Buka Sertifikat</span></button>`
-      : `<span class="doc-missing-slot">Sertifikat belum diunggah</span>`;
+      ? `<button type="button" class="doc-link-btn btn-view-parent-doc" data-doc-type="sertifikat" aria-label="Buka Sertifikat ${escapeHtml(item.namaTurnamen)}">${docSvg}<span>Sertifikat</span></button>`
+      : `<span class="doc-missing-slot">Belum ada Sertifikat</span>`;
 
     const skHtml = item.hasSkPrestasi
-      ? `<button type="button" class="doc-link-btn btn-view-parent-doc" data-doc-type="skPrestasi">${docSvg}<span>Buka Surat Keterangan</span></button>`
-      : `<span class="doc-missing-slot">Surat Keterangan belum diunggah</span>`;
+      ? `<button type="button" class="doc-link-btn btn-view-parent-doc" data-doc-type="skPrestasi" aria-label="Buka Surat Keterangan ${escapeHtml(item.namaTurnamen)}">${docSvg}<span>Surat Keterangan</span></button>`
+      : `<span class="doc-missing-slot">Belum ada SK</span>`;
 
     card.innerHTML = `
       <div class="prestasi-card-top">
@@ -559,13 +593,13 @@ function renderParentPrestasi() {
         </div>
         <span class="${isVerified ? 'badge-status-verified' : 'badge-status-pending'}">
           ${isVerified ? checkSvg : clockSvg}
-          <span>${isVerified ? 'Terverifikasi' : 'Menunggu Verifikasi'}</span>
+          <span>${isVerified ? 'Terverifikasi' : 'Menunggu'}</span>
         </span>
       </div>
 
       <div class="prestasi-badges">
         <span class="badge-peringkat">${escapeHtml(item.peringkat)}</span>
-        ${item.kategori ? `<span class="badge-absent" style="padding: 4px 9px; border-radius: 8px; font-size: 0.76rem; font-weight: 700;">${escapeHtml(item.kategori)}</span>` : ''}
+        ${item.kategori ? `<span class="badge-kategori">${escapeHtml(item.kategori)}</span>` : ''}
       </div>
 
       <div class="prestasi-docs-grid">
@@ -577,9 +611,9 @@ function renderParentPrestasi() {
 
       <div class="prestasi-card-actions">
         ${isVerified
-          ? '<div style="font-size: 0.78rem; color: var(--text-muted); width: 100%;">Sudah diverifikasi pelatih. Hubungi pelatih jika perlu revisi dokumen.</div>'
+          ? '<div class="prestasi-verified-note">Sudah diverifikasi pelatih. Hubungi pelatih jika perlu revisi dokumen.</div>'
           : `<button type="button" class="btn btn-secondary btn-sm btn-edit-prestasi">${hasMissingDoc ? 'Lengkapi Dokumen' : 'Edit Data / File'}</button>
-             <button type="button" class="btn btn-danger btn-sm btn-delete-prestasi">Hapus</button>`
+             <button type="button" class="btn btn-danger-outline btn-sm btn-delete-prestasi">Hapus</button>`
         }
       </div>
     `;
@@ -607,17 +641,19 @@ function renderParentPrestasi() {
   });
 }
 
-function updateUploadSlotPreview(inputEl, boxEl, statusEl, label) {
+function updateUploadSlotPreview(inputEl, boxEl, statusEl, pillEl, label) {
   const file = inputEl && inputEl.files && inputEl.files[0];
   if (!file) {
     if (boxEl) boxEl.classList.remove('has-file');
     if (statusEl) statusEl.textContent = `Belum ada file ${label} baru dipilih.`;
+    if (pillEl) pillEl.textContent = 'Pilih File';
     return;
   }
   if (boxEl) boxEl.classList.add('has-file');
   if (statusEl) {
-    statusEl.textContent = `Dipilih: ${file.name} (${formatFileSize(file.size)})`;
+    statusEl.textContent = `${file.name} (${formatFileSize(file.size)})`;
   }
+  if (pillEl) pillEl.textContent = 'Ganti';
 }
 
 function openPrestasiModal(existingItem) {
@@ -641,14 +677,16 @@ function openPrestasiModal(existingItem) {
     inputKategoriTurnamen.value = existingItem.kategori || '';
 
     statusFileSertifikat.textContent = existingItem.hasSertifikat
-      ? 'Sertifikat sudah tersimpan. Pilih file baru hanya jika ingin mengganti.'
+      ? 'Sertifikat sudah tersimpan. Pilih file baru jika ingin mengganti.'
       : 'Sertifikat belum diunggah. Pilih foto atau PDF.';
     if (existingItem.hasSertifikat) slotSertifikatBox.classList.add('has-file');
+    if (pillFileSertifikat) pillFileSertifikat.textContent = existingItem.hasSertifikat ? 'Ganti' : 'Pilih File';
 
     statusFileSkPrestasi.textContent = existingItem.hasSkPrestasi
-      ? 'Surat Keterangan sudah tersimpan. Pilih file baru hanya jika ingin mengganti.'
+      ? 'Surat Keterangan sudah tersimpan. Pilih file baru jika ingin mengganti.'
       : 'Surat Keterangan belum diunggah. Pilih foto atau PDF.';
     if (existingItem.hasSkPrestasi) slotSkBox.classList.add('has-file');
+    if (pillFileSkPrestasi) pillFileSkPrestasi.textContent = existingItem.hasSkPrestasi ? 'Ganti' : 'Pilih File';
 
     prestasiReverifyHint.classList.add('hidden');
     btnSavePrestasi.textContent = 'Simpan Perubahan';
@@ -660,8 +698,10 @@ function openPrestasiModal(existingItem) {
     inputPeringkat.value = 'Juara 1';
     inputTanggalTurnamen.value = getTodayLocalYMD();
     inputKategoriTurnamen.value = '';
-    statusFileSertifikat.textContent = 'Foto otomatis dikompres agar cepat diunggah. PDF maksimal 4 MB.';
-    statusFileSkPrestasi.textContent = 'Boleh diisi sekarang atau dilengkapi menyusul.';
+    statusFileSertifikat.textContent = 'Foto otomatis dikompres. PDF maks 4 MB.';
+    statusFileSkPrestasi.textContent = 'Boleh diisi sekarang atau menyusul.';
+    if (pillFileSertifikat) pillFileSertifikat.textContent = 'Pilih File';
+    if (pillFileSkPrestasi) pillFileSkPrestasi.textContent = 'Pilih File';
     prestasiReverifyHint.classList.add('hidden');
     btnSavePrestasi.textContent = 'Unggah & Simpan Prestasi';
   }
@@ -830,11 +870,18 @@ function updateBiodataCompleteness(s) {
   const filledCount = fields.filter(v => String(v || '').trim().length > 0).length;
   const totalCount = fields.length;
   const pct = Math.round((filledCount / totalCount) * 100);
+  const isComplete = filledCount === totalCount;
 
-  if (biodataProgressLabel) biodataProgressLabel.textContent = `${filledCount}/${totalCount} terisi`;
-  if (biodataProgressFill) biodataProgressFill.style.width = `${pct}%`;
+  if (biodataProgressLabel) {
+    biodataProgressLabel.textContent = `${filledCount}/${totalCount} terisi`;
+    biodataProgressLabel.classList.toggle('is-complete', isComplete);
+  }
+  if (biodataProgressFill) {
+    biodataProgressFill.style.width = `${pct}%`;
+    biodataProgressFill.classList.toggle('is-complete', isComplete);
+  }
   if (biodataProgressHint) {
-    biodataProgressHint.textContent = filledCount === totalCount
+    biodataProgressHint.textContent = isComplete
       ? 'Alhamdulillah, seluruh biodata ananda sudah lengkap.'
       : `Masih ada ${totalCount - filledCount} kolom biodata yang belum diisi. Lengkapi untuk memudahkan administrasi dan pendaftaran turnamen.`;
   }

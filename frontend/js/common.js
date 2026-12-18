@@ -385,12 +385,15 @@ async function openPrestasiDocViewer(options) {
       <div class="modal-dialog modal-dialog-scroll" style="max-width: 440px;">
         <div class="modal-header">
           <div class="modal-icon-svg" aria-hidden="true">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
           </div>
-          <div style="min-width: 0;">
-            <h3 id="psDocViewerTitle" class="modal-title" style="margin: 0;"></h3>
-            <p id="psDocViewerSubtitle" style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;"></p>
+          <div style="min-width: 0; flex: 1;">
+            <h3 id="psDocViewerTitle" class="modal-title"></h3>
+            <p id="psDocViewerSubtitle" class="modal-subtitle"></p>
           </div>
+          <button type="button" id="psDocViewerTopCloseBtn" class="modal-close-btn" aria-label="Tutup pratinjau dokumen">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
         </div>
         <div id="psDocViewerBody" class="modal-scroll-body" style="text-align: center;"></div>
         <div id="psDocViewerActions" class="modal-actions"></div>
@@ -403,6 +406,7 @@ async function openPrestasiDocViewer(options) {
   const subtitleEl = document.getElementById('psDocViewerSubtitle');
   const bodyEl = document.getElementById('psDocViewerBody');
   const actionsEl = document.getElementById('psDocViewerActions');
+  const topCloseBtn = document.getElementById('psDocViewerTopCloseBtn');
 
   if (activeDocViewerObjectUrl) {
     URL.revokeObjectURL(activeDocViewerObjectUrl);
@@ -421,6 +425,7 @@ async function openPrestasiDocViewer(options) {
     }
     overlay.removeEventListener('click', onBackdrop);
     document.removeEventListener('keydown', onKeyDown);
+    if (topCloseBtn) topCloseBtn.removeEventListener('click', closeViewer);
     restoreModalFocus(previousFocus);
   };
   const onBackdrop = (e) => {
@@ -432,9 +437,10 @@ async function openPrestasiDocViewer(options) {
 
   titleEl.textContent = title;
   subtitleEl.textContent = subtitle;
-  bodyEl.innerHTML = '<div style="padding: 28px 12px; color: var(--text-muted); font-size: 0.9rem;"><span class="spinner" style="border-color: rgba(123,19,23,0.2); border-top-color: var(--primary); margin-right: 6px; vertical-align: middle;"></span>Memuat dokumen aman dari server...</div>';
+  bodyEl.innerHTML = '<div class="doc-viewer-loading"><span class="spinner spinner-primary"></span><span>Memuat dokumen aman dari server...</span></div>';
   actionsEl.innerHTML = '<button type="button" id="psDocViewerCloseBtn" class="btn btn-secondary">Tutup</button>';
   document.getElementById('psDocViewerCloseBtn').addEventListener('click', closeViewer);
+  if (topCloseBtn) topCloseBtn.addEventListener('click', closeViewer);
 
   overlay.addEventListener('click', onBackdrop);
   document.addEventListener('keydown', onKeyDown);
@@ -458,10 +464,8 @@ async function openPrestasiDocViewer(options) {
 
     if (String(mimeType || '').startsWith('image/')) {
       bodyEl.innerHTML = `
-        <div style="margin-bottom: 10px;">
-          <img src="${objUrl}" alt="${escapeHtml(title)}" style="max-width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--border); display: block; margin: 0 auto;">
-        </div>
-        <div style="font-size: 0.78rem; color: var(--text-muted);">${escapeHtml(safeName)} (${formatFileSize(sizeBytes || blob.size)})</div>
+        <img src="${objUrl}" alt="${escapeHtml(title)}" class="doc-viewer-img">
+        <div class="doc-viewer-meta">${escapeHtml(safeName)} (${formatFileSize(sizeBytes || blob.size)})</div>
       `;
       actionsEl.innerHTML = `
         <a href="${objUrl}" download="${escapeHtml(safeName)}" class="btn btn-primary">Unduh Dokumen</a>

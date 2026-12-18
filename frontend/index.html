@@ -6,7 +6,7 @@
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#5A0D10">
   <title>PS. RaBek - Absensi Pelatih</title>
-  
+
   <!-- PWA & Mobile Icons -->
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" href="icons/favicon.png?v=2">
@@ -16,7 +16,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="PS. RaBek">
 
-  <link rel="stylesheet" href="css/style.css?v=4.0">
+  <link rel="stylesheet" href="css/style.css?v=5.0">
   <!-- html5-qrcode pinned version 2.3.8 -->
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
 </head>
@@ -29,7 +29,7 @@
   <header class="app-header">
     <div class="header-content">
       <div class="brand">
-        <img src="img/logo.jpg?v=2" alt="Logo PS. RaBek" class="brand-logo" width="44" height="44" onerror="this.style.display='none'">
+        <img src="img/logo.jpg?v=2" alt="Logo PS. RaBek" class="brand-logo" width="40" height="40" onerror="this.style.display='none'">
         <div>
           <h1 class="brand-title">PS. RaBek</h1>
           <p class="brand-subtitle">Absensi Pelatih</p>
@@ -37,8 +37,8 @@
       </div>
       <div id="coachProfileHeader" class="header-profile hidden">
         <span id="coachDisplayName" class="header-profile-name">Pelatih</span>
-        <button id="btnLogout" type="button" class="btn btn-secondary btn-sm header-logout-btn" aria-label="Keluar dari akun pelatih">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+        <button id="btnLogout" type="button" class="btn btn-sm header-logout-btn" aria-label="Keluar dari akun pelatih">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
           <span>Keluar</span>
         </button>
       </div>
@@ -54,16 +54,16 @@
   <main class="container">
 
     <!-- 1. VIEW LOGIN PELATIH -->
-    <section id="loginSection" class="card">
-      <div style="text-align: center; margin-bottom: 20px;">
-        <div style="width: 52px; height: 52px; background: var(--primary-light); color: var(--primary); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 10px;">
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+    <section id="loginSection" class="card auth-card">
+      <div class="auth-hero">
+        <div class="auth-emblem" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
         </div>
-        <h2 style="font-size: 1.3rem; color: var(--primary); font-weight: 800;">Selamat Datang, Pelatih!</h2>
-        <p style="font-size: 0.85rem; color: var(--text-muted);">Pilih nama Anda dan masukkan passcode untuk membuka absensi.</p>
+        <h2 class="auth-title">Selamat Datang, Pelatih!</h2>
+        <p class="auth-subtitle">Pilih nama Anda dan masukkan passcode untuk membuka absensi, kas, dan verifikasi prestasi.</p>
       </div>
 
-      <div id="loginAlert" class="feedback-card feedback-danger" role="alert" style="margin-bottom: 16px;"></div>
+      <div id="loginAlert" class="feedback-card feedback-danger" role="alert" style="margin-top: 0; margin-bottom: 16px;"></div>
 
       <form id="loginForm">
         <div class="form-group">
@@ -89,10 +89,10 @@
         </button>
       </form>
 
-      <div style="text-align: center; margin-top: 20px; border-top: 1px solid var(--border); padding-top: 14px;">
-        <a href="ortu.html" style="font-size: 0.85rem; color: var(--primary); text-decoration: none; font-weight: 700; display: inline-flex; align-items: center; gap: 4px;">
-          Bukan pelatih? Cek riwayat anak di Portal Wali Murid
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>
+      <div class="auth-switch-footer">
+        <a href="ortu.html" class="auth-switch-link">
+          <span>Buka Portal Wali Murid</span>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>
         </a>
       </div>
     </section>
@@ -104,15 +104,15 @@
       <div id="panePresensi" class="tab-pane">
         <!-- Banner Info Sesi Aktif -->
         <div class="session-banner">
-          <div style="display: flex; justify-content: space-between; align-items: center;">
+          <div class="session-banner-top">
             <span id="sessionBadge" class="session-badge badge-umum">Reguler</span>
-            <span id="sessionTarif" style="font-weight: 800; color: var(--primary); font-size: 1rem;">Rp15.000</span>
+            <span id="sessionTarif" class="session-tarif-text">Rp15.000</span>
           </div>
           <div class="session-title" id="sessionTitle">Memuat jadwal latihan...</div>
           <div class="session-meta" id="sessionMeta">Tanggal: -</div>
 
           <!-- Tombol Ganti Sesi -->
-          <div style="margin-top: 10px;">
+          <div style="margin-top: 12px;">
             <button id="btnToggleSessionSelect" type="button" class="btn btn-secondary btn-sm" style="width: 100%;" aria-label="Buka pilihan jadwal latihan">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>
               <span>Ganti Jadwal Latihan</span>
@@ -127,27 +127,23 @@
         <!-- Kamera Scan QR -->
         <div class="card scanner-card">
           <div class="scanner-toolbar">
-            <h2 style="font-size: 1.1rem; color: var(--primary); font-weight: 800;">Arahkan Kamera ke Kartu QR</h2>
+            <h2 class="section-subhead" style="font-size: 1.02rem; margin-bottom: 0;">Arahkan Kamera ke Kartu QR</h2>
             <div class="scanner-actions">
-              <!-- Fast Scan Mode Toggle -->
               <button id="btnFastScanToggle" type="button" class="fast-scan-toggle active" title="Ubah Mode Scan" aria-pressed="true" aria-label="Ubah mode scan cepat">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
                 <span id="fastScanLabel">Mode Kilat</span>
               </button>
 
-              <!-- Auto Lunas Toggle (Scan & Langsung Lunas Tunai) -->
               <button id="btnAutoPaidToggle" type="button" class="fast-scan-toggle auto-paid-toggle" title="Scan otomatis tandai lunas tunai" aria-pressed="false" aria-label="Aktifkan mode scan langsung lunas tunai">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
                 <span id="autoPaidLabel">Auto Lunas</span>
               </button>
 
-              <!-- Flashlight / Senter Toggle -->
               <button id="btnFlashlight" type="button" class="fast-scan-toggle flashlight-toggle" title="Nyalakan/Matikan Senter" aria-pressed="false" aria-label="Nyalakan atau matikan senter kamera">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><line x1="12" y1="2" x2="12" y2="5"></line><line x1="12" y1="19" x2="12" y2="22"></line><line x1="4.93" y1="4.93" x2="7.05" y2="7.05"></line><line x1="16.95" y1="16.95" x2="19.07" y2="19.07"></line><line x1="2" y1="12" x2="5" y2="12"></line><line x1="19" y1="12" x2="22" y2="12"></line><line x1="4.93" y1="19.07" x2="7.05" y2="16.95"></line><line x1="16.95" y1="7.05" x2="19.07" y2="4.93"></line></svg>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><line x1="12" y1="2" x2="12" y2="5"></line><line x1="12" y1="19" x2="12" y2="22"></line><line x1="4.93" y1="4.93" x2="7.05" y2="7.05"></line><line x1="16.95" y1="16.95" x2="19.07" y2="19.07"></line><line x1="2" y1="12" x2="5" y2="12"></line><line x1="19" y1="12" x2="22" y2="12"></line><line x1="4.93" y1="19.07" x2="7.05" y2="16.95"></line><line x1="16.95" y1="7.05" x2="19.07" y2="4.93"></line></svg>
                 <span id="flashlightLabel">Senter</span>
               </button>
 
-              <!-- Jeda / Nyalakan Kamera -->
               <button id="btnToggleCamera" type="button" class="btn btn-secondary btn-sm scanner-cam-btn">Jeda Kamera</button>
             </div>
           </div>
@@ -173,7 +169,7 @@
           </div>
 
           <!-- Manual Search Box (Fallback jika QR rusak) -->
-          <div style="margin-top: 16px; border-top: 1px solid var(--border); padding-top: 14px;">
+          <div style="margin-top: 14px; border-top: 1px solid var(--border); padding-top: 14px;">
             <label for="inputManualSearch">Siswa Lupa Bawa Kartu QR?</label>
             <input type="text" id="inputManualSearch" class="form-control" placeholder="Ketik nama atau ID siswa...">
             <div id="studentSearchResults" class="student-search-results"></div>
@@ -183,8 +179,8 @@
         <!-- Riwayat Absensi Sesi Ini -->
         <div class="card">
           <div class="attendance-history-title">
-            <h3 style="font-size: 1rem; color: var(--primary); font-weight: 800;">Daftar Hadir Latihan</h3>
-            <span id="attendanceCount" style="font-weight: 800; font-size: 0.9rem; color: var(--primary);">0 Hadir</span>
+            <h3 class="section-subhead" style="font-size: 0.98rem; margin-bottom: 0;">Daftar Hadir Latihan</h3>
+            <span id="attendanceCount" class="progress-ratio-pill">0 Hadir</span>
           </div>
 
           <!-- Roster Segmented Control -->
@@ -208,13 +204,14 @@
           </div>
 
           <div id="attendanceList">
-            <p style="font-size: 0.85rem; color: var(--text-muted); text-align: center; padding: 12px 0;">Belum ada siswa yang hadir. Arahkan kamera ke kartu QR atau catat manual di atas.</p>
+            <p class="page-section-subtitle" style="text-align: center; padding: 12px 0;">Belum ada siswa yang hadir. Arahkan kamera ke kartu QR atau catat manual di atas.</p>
           </div>
+
           <!-- Tombol Tutup Sesi -->
           <div style="margin-top: 14px; border-top: 1px solid var(--border); padding-top: 14px;">
             <button id="btnCloseSession" type="button" class="btn btn-secondary" style="width: 100%; font-size: 0.9rem;">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 6px;" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
-              Selesaikan Latihan &amp; Kunci Presensi
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+              <span>Selesaikan Latihan &amp; Kunci Presensi</span>
             </button>
           </div>
         </div>
@@ -222,67 +219,68 @@
 
       <!-- TAB 2: PENDAPATAN & REKAP BULANAN -->
       <div id="panePendapatan" class="tab-pane hidden">
+        <div class="page-section-head">
+          <div style="min-width: 0; flex: 1;">
+            <h2 class="page-section-title">Rekap Kas &amp; Iuran</h2>
+            <p class="page-section-subtitle">Pantau kas masuk, iuran belum lunas, dan rincian per sesi.</p>
+          </div>
+        </div>
+
+        <div class="filter-row">
+          <input type="month" id="inputMonthRevenue" class="form-control" aria-label="Pilih bulan rekap kas">
+          <button id="btnRefreshRevenue" type="button" class="btn btn-secondary btn-icon" title="Perbarui rekap kas" aria-label="Perbarui rekap kas">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+          </button>
+        </div>
+
+        <!-- Primary Financial KPI Hero Pair -->
+        <div class="stat-grid" style="margin-bottom: 10px;">
+          <div class="stat-box stat-box-success">
+            <div class="stat-box-title">Kas Masuk (Lunas)</div>
+            <div id="revTotalDiterima" class="stat-box-value stat-kpi-lg text-success">-</div>
+          </div>
+          <div class="stat-box stat-box-danger">
+            <div class="stat-box-title">Iuran Belum Lunas</div>
+            <div id="revTotalPiutang" class="stat-box-value stat-kpi-lg text-danger">-</div>
+          </div>
+        </div>
+
+        <!-- Secondary Activity KPI Pair -->
+        <div class="stat-grid">
+          <div class="stat-box">
+            <div class="stat-box-title">Total Hadir</div>
+            <div id="revTotalHadir" class="stat-box-value">-</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-box-title">Sesi Terlaksana</div>
+            <div id="revTotalSesi" class="stat-box-value">-</div>
+          </div>
+        </div>
+
+        <!-- Ringkasan per kategori (hanya muncul otomatis jika ada sesi Tambahan atau Ujian) -->
+        <div id="revCategoryBreakdown" class="hidden"></div>
+
+        <!-- Rincian Tabel Per Sesi -->
         <div class="card">
-          <div class="card-header-row">
-            <h2 style="font-size: 1.1rem; color: var(--primary); font-weight: 800;">Rekap Kas &amp; Iuran Latihan</h2>
-            <div class="card-header-controls">
-              <input type="month" id="inputMonthRevenue" class="form-control" style="padding: 6px 10px; width: auto; min-height: 44px;" aria-label="Pilih bulan rekap kas">
-              <button id="btnRefreshRevenue" type="button" class="btn btn-secondary btn-icon" title="Perbarui rekap kas" aria-label="Perbarui rekap kas">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
-              </button>
-            </div>
-          </div>
-          <p style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 12px;">Pantau total uang kas masuk yang diterima dan iuran siswa per bulan.</p>
-
-          <!-- Stat Box: TOTAL -->
-          <div style="margin-bottom: 16px;">
-            <div style="font-size: 0.85rem; font-weight: 800; color: var(--primary); margin-bottom: 8px;">Ringkasan Kas Bulanan</div>
-            <div class="stat-grid">
-              <div class="stat-box">
-                <div class="stat-box-title">Total Hadir</div>
-                <div id="revTotalHadir" class="stat-box-value">-</div>
-              </div>
-              <div class="stat-box">
-                <div class="stat-box-title">Jumlah Sesi (Terlaksana)</div>
-                <div id="revTotalSesi" class="stat-box-value">-</div>
-              </div>
-              <div class="stat-box">
-                <div class="stat-box-title">Kas Masuk (Lunas)</div>
-                <div id="revTotalDiterima" class="stat-box-value text-success">-</div>
-              </div>
-              <div class="stat-box">
-                <div class="stat-box-title">Iuran Belum Lunas</div>
-                <div id="revTotalPiutang" class="stat-box-value text-danger">-</div>
-              </div>
-            </div>
+          <h3 class="section-subhead" style="font-size: 0.96rem;">Rincian Per Sesi</h3>
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Sesi</th>
+                  <th>Tgl</th>
+                  <th>Hadir</th>
+                  <th>Diterima</th>
+                  <th>Piutang</th>
+                </tr>
+              </thead>
+              <tbody id="tableRevenuePerSesiBody">
+                <tr><td colspan="5" style="text-align: center; color: var(--text-muted); padding: 14px 8px;">Memuat data pendapatan...</td></tr>
+              </tbody>
+            </table>
           </div>
 
-          <!-- Ringkasan per kategori (hanya muncul otomatis jika ada sesi Tambahan atau Ujian pada bulan terpilih) -->
-          <div id="revCategoryBreakdown" class="hidden" style="margin-bottom: 16px;"></div>
-
-          <!-- Rincian Tabel Per Sesi -->
-          <div style="border-top: 1px solid var(--border); padding-top: 14px;">
-            <h3 style="font-size: 0.95rem; color: var(--primary); font-weight: 800; margin-bottom: 8px;">Rincian Per Sesi</h3>
-            <div class="table-responsive">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Sesi</th>
-                    <th>Tgl</th>
-                    <th>Hadir</th>
-                    <th>Diterima</th>
-                    <th>Piutang</th>
-                  </tr>
-                </thead>
-                <tbody id="tableRevenuePerSesiBody">
-                  <tr><td colspan="5" style="text-align: center; color: var(--text-muted);">Memuat data pendapatan...</td></tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <!-- Tombol Salin Rekap WA -->
-          <div style="margin-top: 16px; border-top: 1px solid var(--border); padding-top: 14px;">
+          <div style="margin-top: 14px;">
             <button id="btnCopyReportWA" class="btn-copy-report" type="button" aria-label="Salin Rekap Kas untuk WhatsApp">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect></svg>
               <span>Salin Rekap Kas untuk Grup WhatsApp</span>
@@ -293,102 +291,94 @@
 
       <!-- TAB 3: TUNGGAKAN SISWA -->
       <div id="paneTunggakan" class="tab-pane hidden">
-        <div class="card">
-          <div class="card-header-row" style="margin-bottom: 12px;">
-            <div style="min-width: 0; flex: 1;">
-              <h2 style="font-size: 1.1rem; color: var(--primary); font-weight: 800;">Daftar Siswa Belum Bayar Kas</h2>
-              <div id="debtorSummaryText" style="font-size: 0.8rem; color: var(--text-muted);">Memuat catatan kas...</div>
-            </div>
-            <button id="btnRefreshDebtors" type="button" class="btn btn-secondary btn-icon" title="Perbarui daftar belum lunas" aria-label="Perbarui daftar siswa belum bayar kas">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
-            </button>
+        <div class="page-section-head">
+          <div style="min-width: 0; flex: 1;">
+            <h2 class="page-section-title">Siswa Belum Bayar Kas</h2>
+            <div id="debtorSummaryText" class="page-section-subtitle">Memuat catatan kas...</div>
           </div>
+          <button id="btnRefreshDebtors" type="button" class="btn btn-secondary btn-icon" title="Perbarui daftar belum lunas" aria-label="Perbarui daftar siswa belum bayar kas">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+          </button>
+        </div>
 
-          <div class="filter-row">
-            <input type="search" id="inputSearchDebtors" class="form-control" placeholder="Cari nama atau ID siswa..." aria-label="Cari siswa belum bayar kas">
-          </div>
+        <div class="filter-row">
+          <input type="search" id="inputSearchDebtors" class="form-control" placeholder="Cari nama atau ID siswa..." aria-label="Cari siswa belum bayar kas">
+        </div>
 
-          <!-- Kontainer Kartu Penunggak -->
-          <div id="debtorsList">
-            <p style="font-size: 0.85rem; color: var(--text-muted); text-align: center; padding: 12px 0;">Memuat catatan siswa belum bayar kas...</p>
-          </div>
+        <div id="debtorsList">
+          <p class="page-section-subtitle" style="text-align: center; padding: 14px 0;">Memuat catatan siswa belum bayar kas...</p>
         </div>
       </div>
 
       <!-- TAB 4: KELOLA SESI -->
       <div id="paneKelolaSesi" class="tab-pane hidden">
-        <div class="card">
-          <div class="card-header-row" style="margin-bottom: 12px;">
-            <h2 style="font-size: 1.1rem; color: var(--primary); font-weight: 800;">Jadwal Latihan Silat</h2>
-            <div class="card-header-controls">
-              <button id="btnOpenCreateSessionModal" type="button" class="btn btn-primary btn-sm" style="font-weight: 700;">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-                <span>Jadwal Baru</span>
-              </button>
-              <button id="btnRefreshSessions" type="button" class="btn btn-secondary btn-icon" title="Perbarui jadwal latihan" aria-label="Perbarui jadwal latihan">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
-              </button>
-            </div>
+        <div class="page-section-head">
+          <div style="min-width: 0; flex: 1;">
+            <h2 class="page-section-title">Jadwal Latihan Silat</h2>
+            <p class="page-section-subtitle">Atur jadwal mingguan, geser tanggal, atau tambah sesi baru.</p>
           </div>
-          <p style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 12px;">
-            Atur jadwal latihan mingguan, geser tanggal latihan jika perlu, atau tambah jadwal baru.
-          </p>
+          <button id="btnRefreshSessions" type="button" class="btn btn-secondary btn-icon" title="Perbarui jadwal latihan" aria-label="Perbarui jadwal latihan">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+          </button>
+        </div>
 
-          <div class="filter-row">
-            <input type="month" id="filterSessionMonth" class="form-control" aria-label="Filter bulan jadwal latihan">
-            <select id="filterSessionStatus" class="form-control" aria-label="Filter status jadwal latihan">
-              <option value="">Semua Status</option>
-              <option value="Terjadwal">Terjadwal</option>
-              <option value="Terlaksana">Terlaksana</option>
-              <option value="Ditunda">Ditunda</option>
-              <option value="Batal">Batal</option>
-            </select>
-            <button id="btnResetSessionFilter" type="button" class="btn btn-secondary btn-sm">Semua</button>
-          </div>
+        <button id="btnOpenCreateSessionModal" type="button" class="btn btn-primary" style="margin-bottom: 12px;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+          <span>Jadwalkan Latihan Baru</span>
+        </button>
 
-          <div id="sessionsManageList">
-            <p style="font-size: 0.85rem; color: var(--text-muted); text-align: center; padding: 12px 0;">Memuat jadwal sesi latihan...</p>
-          </div>
+        <div class="filter-row">
+          <input type="month" id="filterSessionMonth" class="form-control" aria-label="Filter bulan jadwal latihan">
+          <select id="filterSessionStatus" class="form-control" aria-label="Filter status jadwal latihan">
+            <option value="">Semua Status</option>
+            <option value="Terjadwal">Terjadwal</option>
+            <option value="Terlaksana">Terlaksana</option>
+            <option value="Ditunda">Ditunda</option>
+            <option value="Batal">Batal</option>
+          </select>
+          <button id="btnResetSessionFilter" type="button" class="btn btn-secondary btn-sm">Semua</button>
+        </div>
+
+        <div id="sessionsManageList">
+          <p class="page-section-subtitle" style="text-align: center; padding: 14px 0;">Memuat jadwal sesi latihan...</p>
         </div>
       </div>
 
       <!-- TAB 5: PRESTASI & SERTIFIKAT SISWA -->
       <div id="panePrestasi" class="tab-pane hidden">
-        <div class="card">
-          <div class="card-header-row" style="margin-bottom: 10px;">
-            <div style="min-width: 0; flex: 1;">
-              <h2 style="font-size: 1.1rem; color: var(--primary); font-weight: 800;">Prestasi &amp; Sertifikat Siswa</h2>
-              <div id="coachPrestasiSummaryText" style="font-size: 0.8rem; color: var(--text-muted);">Memuat arsip prestasi siswa...</div>
-            </div>
-            <button id="btnRefreshPrestasi" type="button" class="btn btn-secondary btn-icon" style="width: 48px; min-height: 48px;" title="Perbarui daftar prestasi" aria-label="Perbarui daftar prestasi">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
-            </button>
+        <div class="page-section-head">
+          <div style="min-width: 0; flex: 1;">
+            <h2 class="page-section-title">Prestasi &amp; Sertifikat</h2>
+            <div id="coachPrestasiSummaryText" class="page-section-subtitle">Memuat arsip prestasi siswa...</div>
           </div>
+          <button id="btnRefreshPrestasi" type="button" class="btn btn-secondary btn-icon" title="Perbarui daftar prestasi" aria-label="Perbarui daftar prestasi">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+          </button>
+        </div>
 
-          <div class="stat-grid" style="margin-bottom: 12px;">
-            <div class="stat-box">
-              <div class="stat-box-title">Menunggu Verifikasi</div>
-              <div id="coachPrestasiPendingCount" class="stat-box-value" style="color: #7C4A03;">-</div>
-            </div>
-            <div class="stat-box">
-              <div class="stat-box-title">Terverifikasi</div>
-              <div id="coachPrestasiVerifiedCount" class="stat-box-value text-success">-</div>
-            </div>
+        <div class="stat-grid" style="margin-bottom: 12px;">
+          <div class="stat-box stat-box-warning">
+            <div class="stat-box-title">Menunggu Verifikasi</div>
+            <div id="coachPrestasiPendingCount" class="stat-box-value text-warning">-</div>
           </div>
+          <div class="stat-box stat-box-success">
+            <div class="stat-box-title">Terverifikasi</div>
+            <div id="coachPrestasiVerifiedCount" class="stat-box-value text-success">-</div>
+          </div>
+        </div>
 
-          <div class="filter-row">
-            <input type="search" id="inputSearchPrestasi" class="form-control" placeholder="Cari nama siswa atau nama turnamen..." aria-label="Cari prestasi siswa">
-          </div>
+        <div class="filter-row">
+          <input type="search" id="inputSearchPrestasi" class="form-control" placeholder="Cari nama siswa atau nama turnamen..." aria-label="Cari prestasi siswa">
+        </div>
 
-          <div class="roster-segmented-control" role="tablist" aria-label="Filter status verifikasi prestasi">
-            <button type="button" class="roster-segment-btn active" style="min-height: 48px;" data-prestasi-filter="semua" role="tab" aria-selected="true">Semua</button>
-            <button type="button" class="roster-segment-btn" style="min-height: 48px;" data-prestasi-filter="menunggu" role="tab" aria-selected="false">Menunggu</button>
-            <button type="button" class="roster-segment-btn" style="min-height: 48px;" data-prestasi-filter="terverifikasi" role="tab" aria-selected="false">Terverifikasi</button>
-          </div>
+        <div class="roster-segmented-control" role="tablist" aria-label="Filter status verifikasi prestasi">
+          <button type="button" class="roster-segment-btn active" data-prestasi-filter="semua" role="tab" aria-selected="true">Semua</button>
+          <button type="button" class="roster-segment-btn" data-prestasi-filter="menunggu" role="tab" aria-selected="false">Menunggu</button>
+          <button type="button" class="roster-segment-btn" data-prestasi-filter="terverifikasi" role="tab" aria-selected="false">Terverifikasi</button>
+        </div>
 
-          <div id="coachPrestasiList">
-            <p style="font-size: 0.85rem; color: var(--text-muted); text-align: center; padding: 12px 0;">Memuat daftar prestasi siswa...</p>
-          </div>
+        <div id="coachPrestasiList">
+          <p class="page-section-subtitle" style="text-align: center; padding: 14px 0;">Memuat daftar prestasi siswa...</p>
         </div>
       </div>
 
@@ -396,17 +386,22 @@
 
     <!-- Modal Edit Sesi -->
     <div id="sessionModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modalSessionTitle">
-      <div class="modal-dialog">
+      <div class="modal-dialog modal-dialog-scroll">
         <div class="modal-header">
           <div class="modal-icon-svg" aria-hidden="true">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
           </div>
-          <h3 id="modalSessionTitle" class="modal-title">Ubah Jadwal Latihan</h3>
+          <div style="min-width: 0; flex: 1;">
+            <h3 id="modalSessionTitle" class="modal-title">Ubah Jadwal Latihan</h3>
+          </div>
+          <button id="btnCloseSessionModal" type="button" class="modal-close-btn" aria-label="Tutup ubah jadwal">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
         </div>
-        <div class="modal-body" style="text-align: left;">
+        <div class="modal-scroll-body">
           <input type="hidden" id="editSessionId">
-          <div class="form-group" style="margin-bottom: 12px;">
-            <label for="editSessionStatus" style="font-size: 0.85rem; font-weight: 600;">Status Sesi</label>
+          <div class="form-group">
+            <label for="editSessionStatus">Status Sesi</label>
             <select id="editSessionStatus" class="form-control">
               <option value="Terjadwal">Terjadwal</option>
               <option value="Terlaksana">Terlaksana</option>
@@ -414,12 +409,12 @@
               <option value="Ditunda">Ditunda</option>
             </select>
           </div>
-          <div class="form-group" style="margin-bottom: 12px;">
-            <label for="editSessionActualDate" style="font-size: 0.85rem; font-weight: 600;">Tanggal Aktual (jika digeser)</label>
+          <div class="form-group">
+            <label for="editSessionActualDate">Tanggal Aktual (jika digeser)</label>
             <input type="date" id="editSessionActualDate" class="form-control">
           </div>
-          <div class="form-group" style="margin-bottom: 12px;">
-            <label for="editSessionKeterangan" style="font-size: 0.85rem; font-weight: 600;">Keterangan</label>
+          <div class="form-group" style="margin-bottom: 4px;">
+            <label for="editSessionKeterangan">Keterangan</label>
             <input type="text" id="editSessionKeterangan" class="form-control" placeholder="Contoh: Digeser karena hujan deras">
           </div>
         </div>
@@ -432,33 +427,38 @@
 
     <!-- Modal Buat Sesi Baru -->
     <div id="createSessionModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="createSessionModalTitle">
-      <div class="modal-dialog">
+      <div class="modal-dialog modal-dialog-scroll">
         <div class="modal-header">
           <div class="modal-icon-svg" aria-hidden="true">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
           </div>
-          <h3 id="createSessionModalTitle" class="modal-title">Jadwalkan Latihan Baru</h3>
+          <div style="min-width: 0; flex: 1;">
+            <h3 id="createSessionModalTitle" class="modal-title">Jadwalkan Latihan Baru</h3>
+          </div>
+          <button id="btnCloseCreateSessionModal" type="button" class="modal-close-btn" aria-label="Tutup form jadwal baru">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
         </div>
-        <div class="modal-body" style="text-align: left;">
-          <div class="form-group" style="margin-bottom: 12px;">
-            <label for="newSessionDate" style="font-size: 0.85rem; font-weight: 600;">Tanggal Latihan</label>
+        <div class="modal-scroll-body">
+          <div class="form-group">
+            <label for="newSessionDate">Tanggal Latihan</label>
             <input type="date" id="newSessionDate" class="form-control" required>
           </div>
-          <div class="form-group" style="margin-bottom: 12px;">
-            <label for="newSessionJenis" style="font-size: 0.85rem; font-weight: 600;">Jenis Latihan</label>
+          <div class="form-group">
+            <label for="newSessionJenis">Jenis Latihan</label>
             <select id="newSessionJenis" class="form-control">
               <option value="Umum">Latihan Reguler (Tarif standar)</option>
               <option value="Tambahan">Latihan Tambahan (Jadwal ekstra / fleksibel)</option>
               <option value="Ujian">Ujian Kenaikan Tingkat</option>
             </select>
           </div>
-          <div class="form-group" style="margin-bottom: 12px;">
-            <label for="newSessionTarif" style="font-size: 0.85rem; font-weight: 600;">Tarif Kas / Iuran (Rp)</label>
+          <div class="form-group">
+            <label for="newSessionTarif">Tarif Kas / Iuran (Rp)</label>
             <input type="number" id="newSessionTarif" class="form-control" value="15000" min="0" step="1000">
             <span id="newSessionTarifHint" class="field-hint">Mengikuti tarif reguler dari pengaturan. Untuk latihan tambahan, isi 0 jika gratis atau masukkan nominal iuran.</span>
           </div>
-          <div class="form-group" style="margin-bottom: 12px;">
-            <label for="newSessionKeterangan" style="font-size: 0.85rem; font-weight: 600;">Keterangan Tambahan</label>
+          <div class="form-group" style="margin-bottom: 4px;">
+            <label for="newSessionKeterangan">Keterangan Tambahan</label>
             <input type="text" id="newSessionKeterangan" class="form-control" placeholder="Contoh: Latihan tambahan persiapan kejuaraan">
           </div>
         </div>
@@ -474,7 +474,7 @@
       <div class="modal-dialog">
         <div class="modal-header">
           <div id="modalIconContainer" class="modal-icon-svg" aria-hidden="true">
-            <svg id="modalIconSvg" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            <svg id="modalIconSvg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>
           </div>
           <h3 id="modalTitle" class="modal-title">Absensi Berhasil</h3>
         </div>
@@ -483,31 +483,32 @@
           <div id="modalStudentMeta" class="modal-student-meta">S001 • Hadir</div>
           <div id="modalStatusBadge" class="modal-status-badge badge-unpaid">Status: Belum Lunas</div>
         </div>
-        <div id="modalActions" class="modal-actions">
-          <!-- Tombol Lunas / Belum Bayar akan diisi secara dinamis -->
-        </div>
+        <div id="modalActions" class="modal-actions"></div>
       </div>
     </div>
 
     <!-- Modal Pemilih Sesi Pintar (Smart Session Selector) -->
     <div id="sessionPickerModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="sessionPickerTitle">
       <div class="modal-dialog session-picker-dialog">
-        <div class="modal-header" style="border-bottom: 1px solid var(--border); padding-bottom: 12px;">
+        <div class="modal-header">
           <div class="modal-icon-svg" aria-hidden="true">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
           </div>
-          <div>
-            <h3 id="sessionPickerTitle" class="modal-title" style="text-align: left; margin: 0;">Pilih Jadwal Latihan</h3>
-            <p style="font-size: 0.8rem; color: var(--text-muted); margin: 2px 0 0 0; text-align: left;">Buka sesi latihan untuk absensi dan catat kas siswa</p>
+          <div style="min-width: 0; flex: 1;">
+            <h3 id="sessionPickerTitle" class="modal-title">Pilih Jadwal Latihan</h3>
+            <p class="modal-subtitle">Buka sesi latihan untuk absensi dan catat kas siswa.</p>
           </div>
+          <button id="btnCloseSessionPickerModal" type="button" class="modal-close-btn" aria-label="Tutup pemilih jadwal">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
         </div>
         <div id="sessionPickerList" class="modal-body session-picker-list">
-          <p style="font-size: 0.85rem; color: var(--text-muted); text-align: center; padding: 12px 0;">Memuat jadwal sesi latihan...</p>
+          <p class="page-section-subtitle" style="text-align: center; padding: 14px 0;">Memuat jadwal sesi latihan...</p>
         </div>
         <div class="modal-actions session-picker-footer">
           <button id="btnPickerCreateSession" type="button" class="btn btn-primary" style="width: 100%;">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-            Jadwalkan Latihan Baru
+            <span>Jadwalkan Latihan Baru</span>
           </button>
           <button id="btnPickerClose" type="button" class="btn btn-secondary" style="width: 100%;">Tutup</button>
         </div>
@@ -519,12 +520,15 @@
       <div class="modal-dialog modal-dialog-scroll">
         <div class="modal-header">
           <div class="modal-icon-svg" aria-hidden="true">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="6"></circle><path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11"></path></svg>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="6"></circle><path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11"></path></svg>
           </div>
-          <div style="min-width: 0;">
-            <h3 id="verifyPrestasiTitle" class="modal-title" style="margin: 0;">Verifikasi Prestasi Siswa</h3>
-            <p id="verifyPrestasiSubtitle" style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">Periksa dokumen sebelum menyetujui.</p>
+          <div style="min-width: 0; flex: 1;">
+            <h3 id="verifyPrestasiTitle" class="modal-title">Verifikasi Prestasi Siswa</h3>
+            <p id="verifyPrestasiSubtitle" class="modal-subtitle">Periksa dokumen sebelum menyetujui.</p>
           </div>
+          <button id="btnCloseVerifyPrestasiModal" type="button" class="modal-close-btn" aria-label="Tutup modal verifikasi">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
         </div>
         <div class="modal-scroll-body">
           <input type="hidden" id="verifyPrestasiId">
@@ -538,7 +542,7 @@
             </select>
           </div>
 
-          <div class="form-group" style="margin-bottom: 8px;">
+          <div class="form-group" style="margin-bottom: 4px;">
             <label for="verifyPrestasiCatatan">Catatan Pelatih (Opsional)</label>
             <textarea id="verifyPrestasiCatatan" class="form-control" maxlength="200" placeholder="Contoh: Selamat atas prestasinya, dokumen sudah lengkap."></textarea>
             <span class="field-hint">Catatan ini juga terlihat oleh orang tua pada kartu prestasi anak.</span>
@@ -555,30 +559,40 @@
 
   <!-- Bottom Navigation Bar (5 Tab: Presensi, Kas, Tunggakan, Sesi, Prestasi) -->
   <nav id="bottomNav" class="bottom-nav nav-5 hidden" aria-label="Navigasi Menu Utama">
-    <button type="button" class="bottom-nav-item active" data-tab="panePresensi" aria-label="Tab Presensi">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+    <button type="button" class="bottom-nav-item active" data-tab="panePresensi" aria-label="Tab Presensi" aria-current="page">
+      <span class="nav-icon-pill" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+      </span>
       <span>Presensi</span>
     </button>
     <button type="button" class="bottom-nav-item" data-tab="panePendapatan" aria-label="Tab Kas">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line><circle cx="12" cy="15" r="2"></circle></svg>
+      <span class="nav-icon-pill" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line><circle cx="12" cy="15" r="2"></circle></svg>
+      </span>
       <span>Kas</span>
     </button>
     <button type="button" class="bottom-nav-item" data-tab="paneTunggakan" aria-label="Tab Tunggakan">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+      <span class="nav-icon-pill" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+      </span>
       <span>Tunggakan</span>
     </button>
     <button type="button" class="bottom-nav-item" data-tab="paneKelolaSesi" aria-label="Tab Kelola Sesi">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+      <span class="nav-icon-pill" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+      </span>
       <span>Sesi</span>
     </button>
     <button type="button" class="bottom-nav-item" data-tab="panePrestasi" aria-label="Tab Prestasi Siswa">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="6"></circle><path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11"></path></svg>
+      <span class="nav-icon-pill" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="6"></circle><path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11"></path></svg>
+      </span>
       <span>Prestasi</span>
     </button>
   </nav>
 
-  <script src="js/common.js?v=2.1"></script>
-  <script src="js/app.js?v=4.1"></script>
-  <script src="js/pwa.js?v=2.3"></script>
+  <script src="js/common.js?v=2.2"></script>
+  <script src="js/app.js?v=4.2"></script>
+  <script src="js/pwa.js?v=2.4"></script>
 </body>
 </html>

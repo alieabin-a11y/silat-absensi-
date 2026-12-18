@@ -1,5 +1,5 @@
 // Service Worker - PS. RaBek (Absensi Silat Putra Setia)
-const CACHE_NAME = 'ps-rabek-v14';
+const CACHE_NAME = 'ps-rabek-v15';
 const STATIC_ASSETS = [
   './',
   './index.html',

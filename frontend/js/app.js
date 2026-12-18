@@ -245,6 +245,7 @@ const editSessionActualDate = document.getElementById('editSessionActualDate');
 const editSessionKeterangan = document.getElementById('editSessionKeterangan');
 const btnSaveSessionEdit = document.getElementById('btnSaveSessionEdit');
 const btnCancelSessionEdit = document.getElementById('btnCancelSessionEdit');
+const btnCloseSessionModal = document.getElementById('btnCloseSessionModal');
 
 const btnOpenCreateSessionModal = document.getElementById('btnOpenCreateSessionModal');
 const createSessionModal = document.getElementById('createSessionModal');
@@ -254,10 +255,12 @@ const newSessionTarif = document.getElementById('newSessionTarif');
 const newSessionKeterangan = document.getElementById('newSessionKeterangan');
 const btnSaveNewSession = document.getElementById('btnSaveNewSession');
 const btnCancelNewSession = document.getElementById('btnCancelNewSession');
+const btnCloseCreateSessionModal = document.getElementById('btnCloseCreateSessionModal');
 
 const sessionPickerModal = document.getElementById('sessionPickerModal');
 const sessionPickerList = document.getElementById('sessionPickerList');
 const btnPickerClose = document.getElementById('btnPickerClose');
+const btnCloseSessionPickerModal = document.getElementById('btnCloseSessionPickerModal');
 const btnPickerCreateSession = document.getElementById('btnPickerCreateSession');
 
 const btnRefreshPrestasi = document.getElementById('btnRefreshPrestasi');
@@ -276,6 +279,7 @@ const verifyPrestasiStatus = document.getElementById('verifyPrestasiStatus');
 const verifyPrestasiCatatan = document.getElementById('verifyPrestasiCatatan');
 const btnSaveVerifyPrestasi = document.getElementById('btnSaveVerifyPrestasi');
 const btnCancelVerifyPrestasi = document.getElementById('btnCancelVerifyPrestasi');
+const btnCloseVerifyPrestasiModal = document.getElementById('btnCloseVerifyPrestasiModal');
 
 // Inisialisasi Aplikasi
 
@@ -330,12 +334,25 @@ document.addEventListener('DOMContentLoaded', () => {
   if (btnLockedSwitchSession) btnLockedSwitchSession.addEventListener('click', openSessionPickerModal);
   if (btnSaveSessionEdit) btnSaveSessionEdit.addEventListener('click', handleSaveSessionEdit);
   if (btnCancelSessionEdit) btnCancelSessionEdit.addEventListener('click', closeSessionEditModal);
+  if (btnCloseSessionModal) btnCloseSessionModal.addEventListener('click', closeSessionEditModal);
+  if (sessionModal) {
+    sessionModal.addEventListener('click', (e) => {
+      if (e.target === sessionModal) closeSessionEditModal();
+    });
+  }
   if (btnOpenCreateSessionModal) btnOpenCreateSessionModal.addEventListener('click', openCreateSessionModal);
   if (btnCancelNewSession) btnCancelNewSession.addEventListener('click', closeCreateSessionModal);
+  if (btnCloseCreateSessionModal) btnCloseCreateSessionModal.addEventListener('click', closeCreateSessionModal);
+  if (createSessionModal) {
+    createSessionModal.addEventListener('click', (e) => {
+      if (e.target === createSessionModal) closeCreateSessionModal();
+    });
+  }
   if (btnSaveNewSession) btnSaveNewSession.addEventListener('click', handleSaveNewSession);
   if (newSessionJenis) newSessionJenis.addEventListener('change', handleNewSessionJenisChange);
 
   if (btnPickerClose) btnPickerClose.addEventListener('click', closeSessionPickerModal);
+  if (btnCloseSessionPickerModal) btnCloseSessionPickerModal.addEventListener('click', closeSessionPickerModal);
   if (btnPickerCreateSession) {
     btnPickerCreateSession.addEventListener('click', () => {
       closeSessionPickerModal();
@@ -357,6 +374,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   if (btnSaveVerifyPrestasi) btnSaveVerifyPrestasi.addEventListener('click', handleSaveVerifyPrestasi);
   if (btnCancelVerifyPrestasi) btnCancelVerifyPrestasi.addEventListener('click', closeVerifyPrestasiModal);
+  if (btnCloseVerifyPrestasiModal) btnCloseVerifyPrestasiModal.addEventListener('click', closeVerifyPrestasiModal);
   if (verifyPrestasiModal) {
     verifyPrestasiModal.addEventListener('click', (e) => {
       if (e.target === verifyPrestasiModal) closeVerifyPrestasiModal();
@@ -1560,7 +1578,10 @@ function renderAttendanceList() {
   if (rosterCountHadir) rosterCountHadir.textContent = hadirCount;
   if (rosterCountBelum) rosterCountBelum.textContent = belumList.length;
   if (rosterCountSemua) rosterCountSemua.textContent = semuaList.length;
-  if (rosterProgressFill) rosterProgressFill.style.width = `${pct}%`;
+  if (rosterProgressFill) {
+    rosterProgressFill.style.width = `${pct}%`;
+    rosterProgressFill.classList.toggle('is-complete', activeCount > 0 && pct >= 100);
+  }
 
   attendanceList.innerHTML = '';
 
@@ -1776,7 +1797,13 @@ function switchTab(tabId) {
 
   const currentNavTabs = document.querySelectorAll('.bottom-nav-item');
   currentNavTabs.forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.tab === tabId);
+    const isActive = btn.dataset.tab === tabId;
+    btn.classList.toggle('active', isActive);
+    if (isActive) {
+      btn.setAttribute('aria-current', 'page');
+    } else {
+      btn.removeAttribute('aria-current');
+    }
   });
   const currentPanes = document.querySelectorAll('.tab-pane');
   currentPanes.forEach(pane => {
@@ -1940,21 +1967,25 @@ function renderRevenueData(data, month) {
       if (hasTambahan) activeCategories.push({ label: 'Latihan Tambahan', data: r.tambahan });
       if (hasUjian) activeCategories.push({ label: 'Ujian Kenaikan Tingkat', data: r.ujian });
 
-      revCategoryBreakdown.innerHTML = activeCategories.map(cat => `
-        <div style="margin-bottom: 12px;">
-          <div style="font-size: 0.85rem; font-weight: 700; color: var(--text); margin-bottom: 6px;">${escapeHtml(cat.label)}</div>
-          <div class="stat-grid" style="margin-bottom: 0;">
-            <div class="stat-box">
-              <div class="stat-box-title">Hadir / Sesi</div>
-              <div class="stat-box-value" style="font-size: 0.95rem;">${cat.data.totalHadir} Hadir / ${cat.data.jumlahSesi} Sesi</div>
-            </div>
-            <div class="stat-box">
-              <div class="stat-box-title">Diterima / Piutang</div>
-              <div class="stat-box-value" style="font-size: 0.95rem;">Rp${cat.data.diterima.toLocaleString('id-ID')} / Rp${cat.data.piutang.toLocaleString('id-ID')}</div>
-            </div>
+      revCategoryBreakdown.innerHTML = `
+        <div class="card">
+          <h3 class="section-subhead" style="font-size: 0.94rem;">Ringkasan Per Kategori</h3>
+          <div class="rev-category-list" style="margin-bottom: 0;">
+            ${activeCategories.map(cat => `
+              <div class="rev-category-row">
+                <div class="rev-category-head">
+                  <span class="rev-category-name">${escapeHtml(cat.label)}</span>
+                  <span class="rev-category-count">${cat.data.totalHadir} Hadir • ${cat.data.jumlahSesi} Sesi</span>
+                </div>
+                <div class="rev-category-money">
+                  <span class="rev-money-in">Masuk: Rp${cat.data.diterima.toLocaleString('id-ID')}</span>
+                  <span class="rev-money-due ${cat.data.piutang === 0 ? 'is-zero' : ''}">Belum: Rp${cat.data.piutang.toLocaleString('id-ID')}</span>
+                </div>
+              </div>
+            `).join('')}
           </div>
         </div>
-      `).join('');
+      `;
       revCategoryBreakdown.classList.remove('hidden');
     } else {
       revCategoryBreakdown.innerHTML = '';
@@ -2580,12 +2611,12 @@ function renderCoachPrestasi() {
     if (item.sekolah) studentMetaParts.push(item.sekolah);
 
     const sertifikatHtml = item.hasSertifikat
-      ? `<button type="button" class="doc-link-btn btn-view-doc" data-doc-type="sertifikat">${docSvg}<span>Lihat Sertifikat</span></button>`
-      : `<span class="doc-missing-slot">Sertifikat belum diunggah</span>`;
+      ? `<button type="button" class="doc-link-btn btn-view-doc" data-doc-type="sertifikat" aria-label="Lihat Sertifikat ${escapeHtml(item.namaSiswa)}">${docSvg}<span>Sertifikat</span></button>`
+      : `<span class="doc-missing-slot">Belum ada Sertifikat</span>`;
 
     const skHtml = item.hasSkPrestasi
-      ? `<button type="button" class="doc-link-btn btn-view-doc" data-doc-type="skPrestasi">${docSvg}<span>Lihat Surat Keterangan</span></button>`
-      : `<span class="doc-missing-slot">Surat Keterangan belum diunggah</span>`;
+      ? `<button type="button" class="doc-link-btn btn-view-doc" data-doc-type="skPrestasi" aria-label="Lihat Surat Keterangan ${escapeHtml(item.namaSiswa)}">${docSvg}<span>Surat Keterangan</span></button>`
+      : `<span class="doc-missing-slot">Belum ada SK</span>`;
 
     card.innerHTML = `
       <div class="prestasi-card-top">
@@ -2599,11 +2630,11 @@ function renderCoachPrestasi() {
         </span>
       </div>
 
-      <div style="font-weight: 800; font-size: 0.94rem; color: var(--primary); margin-top: 4px;">${escapeHtml(item.namaTurnamen)}</div>
+      <div class="prestasi-tournament-name">${escapeHtml(item.namaTurnamen)}</div>
       <div class="prestasi-badges">
         <span class="badge-peringkat">${escapeHtml(item.peringkat)}</span>
-        ${item.kategori ? `<span class="badge-absent" style="padding: 4px 9px; border-radius: 8px; font-size: 0.76rem; font-weight: 700;">${escapeHtml(item.kategori)}</span>` : ''}
-        ${item.tanggalTurnamen ? `<span style="font-size: 0.78rem; color: var(--text-muted); align-self: center;">${escapeHtml(formatTanggalIndo(item.tanggalTurnamen))}</span>` : ''}
+        ${item.kategori ? `<span class="badge-kategori">${escapeHtml(item.kategori)}</span>` : ''}
+        ${item.tanggalTurnamen ? `<span class="prestasi-subtitle" style="margin-top: 0;">${escapeHtml(formatTanggalIndo(item.tanggalTurnamen))}</span>` : ''}
       </div>
 
       <div class="prestasi-docs-grid">
