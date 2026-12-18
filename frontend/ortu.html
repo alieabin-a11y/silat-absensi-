@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
-  <meta name="theme-color" content="#5A0D10">
+  <meta name="theme-color" content="#160A0B">
   <title>PS. RaBek - Portal Wali Murid</title>
 
   <!-- PWA & Mobile Icons -->
@@ -13,95 +13,94 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="PS. RaBek">
 
-  <link rel="stylesheet" href="css/style.css?v=5.1">
+  <link rel="stylesheet" href="css/style.css?v=6.0">
 </head>
-<body>
+<body class="is-auth-view">
 
   <!-- Floating Toast Notification -->
   <div id="parentToastContainer" class="toast-container" role="status" aria-live="polite" aria-atomic="true"></div>
 
-  <!-- Top Navigation / Header -->
-  <header class="app-header">
-    <div class="header-content">
-      <div class="brand">
-        <img src="img/logo.jpg?v=2" alt="Logo PS. RaBek" class="brand-logo" width="40" height="40" onerror="this.style.display='none'">
-        <div>
-          <h1 class="brand-title">PS. RaBek</h1>
-          <p class="brand-subtitle">Portal Wali Murid</p>
-        </div>
-      </div>
-      <div id="parentHeaderProfile" class="header-profile hidden">
-        <span id="headerStudentName" class="header-profile-name">Ananda</span>
-        <button id="btnLogoutParent" type="button" class="btn btn-sm header-logout-btn" aria-label="Keluar dari portal wali murid">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
-          <span>Keluar</span>
-        </button>
-      </div>
-    </div>
-  </header>
-
   <!-- Banner Status Koneksi Offline -->
   <div id="offlineBanner" class="offline-banner hidden" role="status" aria-live="polite">
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="1" y1="1" x2="23" y2="23"></line><path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"></path><path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"></path><path d="M10.71 5.05A16 16 0 0 1 22.58 9"></path><path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"></path><path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path><line x1="12" y1="20" x2="12.01" y2="20"></line></svg>
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="1" y1="1" x2="23" y2="23"></line><path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"></path><path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"></path><path d="M10.71 5.05A16 16 0 0 1 22.58 9"></path><path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"></path><path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path><line x1="12" y1="20" x2="12.01" y2="20"></line></svg>
     <span>Koneksi internet terputus. Data terbaru tidak dapat dimuat sementara.</span>
   </div>
 
+  <!-- Minimal Top Utility Bar (Menyatu dengan Bingkai Gelap) -->
+  <header class="app-header-bar">
+    <div class="brand">
+      <img src="img/logo.jpg?v=2" alt="Logo PS. RaBek" class="brand-logo" width="36" height="36" onerror="this.style.display='none'">
+      <div>
+        <h1 class="brand-title">PS. RaBek</h1>
+        <p class="brand-subtitle">Portal Wali Murid</p>
+      </div>
+    </div>
+    <div id="parentHeaderProfile" class="header-profile hidden">
+      <span id="headerStudentName" class="header-profile-name hidden">Ananda</span>
+      <button id="btnLogoutParent" type="button" class="header-logout-btn" aria-label="Keluar dari portal wali murid">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+        <span>Keluar</span>
+      </button>
+    </div>
+  </header>
+
   <main class="container">
 
-    <!-- 1. VIEW LOGIN ORANG TUA -->
-    <section id="loginParentSection" class="card auth-card">
-      <div class="auth-hero">
+    <!-- 1. VIEW LOGIN ORANG TUA (Full-Bleed Maroon Canopy + Cream Sheet) -->
+    <section id="loginParentSection" class="auth-screen-wrap">
+      <div class="auth-canopy">
         <div class="auth-emblem" aria-hidden="true">
           <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
         </div>
         <h2 class="auth-title">Assalamu'alaikum, Ayah/Bunda!</h2>
-        <p class="auth-subtitle">Pantau kehadiran latihan, simpan sertifikat prestasi, dan perbarui biodata ananda secara langsung.</p>
+        <p class="auth-subtitle">Pantau grafik kehadiran, simpan sertifikat prestasi, dan perbarui biodata ananda langsung dari HP.</p>
       </div>
 
-      <div id="loginParentAlert" class="feedback-card feedback-danger" role="alert" style="margin-top: 0; margin-bottom: 16px;"></div>
+      <div class="auth-sheet-body">
+        <div id="loginParentAlert" class="feedback-card feedback-danger" role="alert" style="margin-top: 0; margin-bottom: 14px;"></div>
 
-      <form id="formParentLogin">
-        <div class="form-group">
-          <label for="inputStudentId">ID Kartu Siswa</label>
-          <input type="text" id="inputStudentId" class="form-control input-uppercase" placeholder="Contoh: S001" required maxlength="10" autocomplete="username">
-          <span class="field-hint">Tertera pada bagian depan kartu QR siswa.</span>
-        </div>
-
-        <div class="form-group">
-          <label for="inputStudentPin">PIN Rahasia (4 Angka)</label>
-          <div class="password-field-wrap">
-            <input type="password" id="inputStudentPin" class="form-control" placeholder="Ketik 4 angka PIN" required maxlength="4" inputmode="numeric" pattern="\d{4}" autocomplete="current-password">
-            <button type="button" class="password-toggle-btn" data-toggle-password="inputStudentPin" aria-label="Tampilkan PIN" aria-pressed="false">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-            </button>
+        <form id="formParentLogin">
+          <div class="form-group">
+            <label for="inputStudentId">ID Kartu Siswa</label>
+            <input type="text" id="inputStudentId" class="form-control input-uppercase" placeholder="Contoh: S001" required maxlength="10" autocomplete="username">
+            <span class="field-hint">Tertera pada bagian depan kartu QR siswa.</span>
           </div>
-          <span class="field-hint">Diberikan oleh pelatih saat pendaftaran awal.</span>
-        </div>
 
-        <div class="checkbox-row">
-          <input type="checkbox" id="checkRememberMe" checked>
-          <label for="checkRememberMe">Ingat akun di perangkat ini</label>
-        </div>
+          <div class="form-group">
+            <label for="inputStudentPin">PIN Rahasia (4 Angka)</label>
+            <div class="password-field-wrap">
+              <input type="password" id="inputStudentPin" class="form-control" placeholder="Ketik 4 angka PIN" required maxlength="4" inputmode="numeric" pattern="\d{4}" autocomplete="current-password">
+              <button type="button" class="password-toggle-btn" data-toggle-password="inputStudentPin" aria-label="Tampilkan PIN" aria-pressed="false">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+              </button>
+            </div>
+            <span class="field-hint">Diberikan oleh pelatih saat pendaftaran awal.</span>
+          </div>
 
-        <button type="submit" id="btnSubmitParentLogin" class="btn btn-primary">
-          <span>Buka Portal Wali Murid</span>
-        </button>
-      </form>
+          <div class="checkbox-row">
+            <input type="checkbox" id="checkRememberMe" checked>
+            <label for="checkRememberMe">Ingat akun di perangkat ini</label>
+          </div>
 
-      <!-- Tombol Sekunder Hubungi Pelatih via WA (Lupa PIN) -->
-      <a id="waHelpLink" href="https://wa.me/?text=Assalamu'alaikum%20Pelatih%20Putra%20Setia%20Rawa%20Bebek%2C%20saya%20wali%20murid%20ingin%20menanyakan%20ID%20dan%20PIN%20untuk%20membuka%20portal%20wali%20murid." target="_blank" rel="noopener noreferrer" class="wa-help-btn">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0 0 12.04 2m.01 1.67c2.2 0 4.26.86 5.82 2.42a8.225 8.225 0 0 1 2.41 5.83c0 4.54-3.7 8.24-8.24 8.24-1.48 0-2.93-.4-4.2-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.196 8.196 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.24-8.24m4.52 11.66c-.25-.13-1.47-.72-1.7-.81-.23-.08-.39-.13-.56.13-.17.25-.64.81-.79.97-.14.17-.29.19-.54.06-.25-.13-1.06-.39-2.01-1.24-.74-.66-1.25-1.48-1.39-1.73-.14-.25-.01-.39.11-.51.11-.11.25-.29.37-.44.13-.14.17-.25.25-.42.08-.17.04-.31-.02-.44-.06-.13-.56-1.34-.76-1.84-.2-.48-.41-.42-.56-.43h-.48c-.17 0-.44.06-.66.31-.23.25-.87.85-.87 2.07 0 1.22.89 2.4 1.01 2.57.13.17 1.75 2.67 4.24 3.74.59.26 1.05.41 1.41.53.6.19 1.14.16 1.57.1.48-.07 1.47-.6 1.68-1.18.21-.58.21-1.07.15-1.18-.07-.12-.23-.19-.48-.31z"/></svg>
-        <span>Lupa PIN? Tanya Pelatih (WA)</span>
-      </a>
+          <button type="submit" id="btnSubmitParentLogin" class="btn btn-primary">
+            <span>Buka Portal Wali Murid</span>
+          </button>
+        </form>
 
-      <div class="auth-switch-footer">
-        <a href="index.html" class="auth-switch-link">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>
-          <span>Masuk sebagai Pelatih</span>
+        <a id="waHelpLink" href="https://wa.me/?text=Assalamu'alaikum%20Pelatih%20Putra%20Setia%20Rawa%20Bebek%2C%20saya%20wali%20murid%20ingin%20menanyakan%20ID%20dan%20PIN%20untuk%20membuka%20portal%20wali%20murid." target="_blank" rel="noopener noreferrer" class="wa-help-btn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0 0 12.04 2m.01 1.67c2.2 0 4.26.86 5.82 2.42a8.225 8.225 0 0 1 2.41 5.83c0 4.54-3.7 8.24-8.24 8.24-1.48 0-2.93-.4-4.2-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.196 8.196 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.24-8.24m4.52 11.66c-.25-.13-1.47-.72-1.7-.81-.23-.08-.39-.13-.56.13-.17.25-.64.81-.79.97-.14.17-.29.19-.54.06-.25-.13-1.06-.39-2.01-1.24-.74-.66-1.25-1.48-1.39-1.73-.14-.25-.01-.39.11-.51.11-.11.25-.29.37-.44.13-.14.17-.25.25-.42.08-.17.04-.31-.02-.44-.06-.13-.56-1.34-.76-1.84-.2-.48-.41-.42-.56-.43h-.48c-.17 0-.44.06-.66.31-.23.25-.87.85-.87 2.07 0 1.22.89 2.4 1.01 2.57.13.17 1.75 2.67 4.24 3.74.59.26 1.05.41 1.41.53.6.19 1.14.16 1.57.1.48-.07 1.47-.6 1.68-1.18.21-.58.21-1.07.15-1.18-.07-.12-.23-.19-.48-.31z"/></svg>
+          <span>Lupa PIN? Tanya Pelatih (WA)</span>
         </a>
+
+        <div class="auth-switch-footer">
+          <a href="index.html" class="auth-switch-link">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>
+            <span>Masuk sebagai Pelatih</span>
+          </a>
+        </div>
       </div>
     </section>
 
@@ -109,157 +108,181 @@
     <section id="portalParentSection" class="hidden">
 
       <!-- Banner Status Nonaktif (Jika berstatus nonaktif) -->
-      <div id="bannerNonaktif" class="feedback-card feedback-warning" style="margin-top: 0; margin-bottom: 14px;">
-        <div class="feedback-title">Status Keanggotaan Tidak Aktif</div>
-        <div id="textPesanNonaktif" class="feedback-desc">Status keanggotaan ananda saat ini Nonaktif. Silakan hubungi pelatih untuk informasi lebih lanjut.</div>
+      <div id="bannerNonaktif" class="n26-sheet hidden" style="display: none;">
+        <div class="feedback-card feedback-warning" style="display: block; margin-top: 0;">
+          <div class="feedback-title">Status Keanggotaan Tidak Aktif</div>
+          <div id="textPesanNonaktif" class="feedback-desc">Status keanggotaan ananda saat ini Nonaktif. Silakan hubungi pelatih untuk informasi lebih lanjut.</div>
+        </div>
       </div>
 
-      <!-- TAB 1: ABSENSI & KAS -->
+      <!-- TAB 1: BERANDA / ABSENSI & KAS -->
       <div id="paneOrtuAbsensi" class="tab-pane">
-        <!-- Kartu Profil & Ringkasan Keaktifan Terpadu (Maroon Centerpiece) -->
-        <div class="child-profile-card child-hero-unified">
-          <div class="child-profile-row">
-            <div id="displayChildAvatar" class="child-avatar" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M12 2a5 5 0 1 0 5 5 5 5 0 0 0-5-5zm0 8a3 3 0 1 1 3-3 3 3 0 0 1-3 3zm9 11v-1a7 7 0 0 0-7-7h-4a7 7 0 0 0-7 7v1h2v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1z"/></svg>
-            </div>
-            <div class="child-profile-info">
-              <div id="displayChildName" class="child-name">Nama Siswa</div>
-              <div id="displayChildMeta" class="child-meta">
-                <span class="hero-meta-chip">S001</span>
+        <!-- LEMBAR ATAS: Kartu Sand Terpadu (Profil + Donut + Strip Konsistensi) + 4 Aksi Bulat -->
+        <div class="n26-sheet n26-sheet-compact">
+          <div class="n26-sand-card">
+            <div class="parent-hero-top">
+              <div class="parent-hero-ident">
+                <div id="displayChildName" class="parent-hero-name">Nama Siswa</div>
+                <div id="displayChildMeta" class="parent-hero-chips">
+                  <span class="sand-meta-chip">S001</span>
+                </div>
+                <div id="heroAttendanceSummary" class="parent-kpi-row">
+                  <span id="displayPercentText" class="parent-kpi-percent">0%</span>
+                  <span id="displayHadirRatio" class="parent-kpi-sub">0 dari 0 sesi</span>
+                </div>
               </div>
+              <div id="parentDonutChart" class="parent-donut-wrap"></div>
             </div>
-            <button id="btnRefreshParent" type="button" class="hero-refresh-btn" title="Perbarui data terbaru" aria-label="Perbarui data terbaru">
-              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
-            </button>
-          </div>
 
-          <div id="heroAttendanceSummary" class="hero-attendance-block">
-            <div class="hero-attendance-top">
-              <div>
-                <div class="hero-attendance-eyebrow">Keaktifan Latihan Reguler</div>
-                <div id="displayPercentText" class="hero-percent-number">0%</div>
-              </div>
-              <div id="displayHadirRatio" class="hero-ratio-pill">0 dari 0 sesi</div>
-            </div>
-            <div class="hero-progress-track">
-              <div id="progressFillBar" class="hero-progress-fill" style="width: 0%;"></div>
-            </div>
-            <div id="displayScheduleNote" class="hero-schedule-note">
+            <!-- Grafik Konsistensi Adaptif 1..8 Sesi Terakhir -->
+            <div id="parentConsistencyChart" class="parent-consistency-wrap"></div>
+            <div id="displayScheduleNote" class="parent-schedule-footnote">
               Latihan reguler rutin diadakan setiap hari Sabtu malam.
             </div>
           </div>
+
+          <!-- 4 Tombol Aksi Cepat Melingkar Deep Maroon (N26 Signature) -->
+          <div id="parentQuickActions" class="n26-quick-actions">
+            <button id="btnStatGoPrestasi" type="button" class="quick-circle-btn" aria-label="Buka tab prestasi anak">
+              <span class="quick-circle-orb" aria-hidden="true">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="6"></circle><path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11"></path></svg>
+                <span id="statTotalPrestasiBadge" class="quick-circle-badge">0</span>
+              </span>
+              <span class="quick-circle-label">Prestasi</span>
+            </button>
+
+            <button id="btnQuickAddPrestasi" type="button" class="quick-circle-btn" aria-label="Unggah sertifikat prestasi baru">
+              <span class="quick-circle-orb" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+              </span>
+              <span class="quick-circle-label">Unggah</span>
+            </button>
+
+            <button id="btnQuickGoBiodata" type="button" class="quick-circle-btn" aria-label="Buka biodata anak">
+              <span class="quick-circle-orb" aria-hidden="true">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+              </span>
+              <span class="quick-circle-label">Biodata</span>
+            </button>
+
+            <button id="btnRefreshParent" type="button" class="quick-circle-btn" aria-label="Perbarui data terbaru">
+              <span class="quick-circle-orb" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+              </span>
+              <span class="quick-circle-label">Perbarui</span>
+            </button>
+          </div>
         </div>
 
-        <!-- Konten Utama (Jika siswa aktif) -->
-        <div id="activeStudentContent">
-          <!-- Baris Akses Cepat Prestasi (Tanpa Duplikasi Angka Hadir) -->
-          <button id="btnStatGoPrestasi" type="button" class="quick-link-row" aria-label="Buka tab prestasi anak">
-            <span class="quick-link-icon" aria-hidden="true">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="6"></circle><path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11"></path></svg>
+        <!-- LEMBAR BAWAH: Riwayat Latihan & Kas (Langsung Terlihat di Layar Pertama) -->
+        <div id="activeStudentContent" class="n26-sheet">
+          <div class="sheet-heading-row">
+            <h2 class="sheet-title">Riwayat Latihan &amp; Kas</h2>
+            <span id="totalRiwayatCount" class="sheet-pill-tag">0 Sesi</span>
+          </div>
+
+          <div id="parentFilterTabs" class="filter-pill-row" role="tablist" aria-label="Filter riwayat latihan">
+            <button type="button" class="filter-pill-btn active" data-parent-filter="semua" role="tab" aria-selected="true">Semua</button>
+            <button type="button" class="filter-pill-btn" data-parent-filter="hadir" role="tab" aria-selected="false">Hadir</button>
+            <button type="button" class="filter-pill-btn" data-parent-filter="belum" role="tab" aria-selected="false">Belum Lunas</button>
+          </div>
+
+          <!-- Kartu Editorial Gelap Interaktif (N26 Metal Card Inspired) -->
+          <button id="parentUnpaidNotice" type="button" class="n26-dark-banner" style="display: none;" aria-pressed="false">
+            <span class="dark-banner-body">
+              <span class="dark-banner-title">Informasi Kas Latihan</span>
+              <span id="parentUnpaidNoticeText" class="dark-banner-desc"></span>
             </span>
-            <span class="quick-link-body">
-              <span class="quick-link-label">Prestasi Tercatat</span>
-              <span id="statTotalPrestasi" class="quick-link-value">0 Prestasi</span>
-            </span>
-            <svg class="quick-link-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>
+            <span id="parentUnpaidCta" class="dark-banner-cta">Lihat</span>
           </button>
 
-          <!-- Pemberitahuan Kas Belum Lunas Interaktif (Ketuk untuk Filter) -->
-          <button id="parentUnpaidNotice" type="button" class="unpaid-action-banner" style="display: none;" aria-pressed="false">
-            <span class="unpaid-action-icon" aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
-            </span>
-            <span class="unpaid-action-body">
-              <span class="unpaid-action-head">
-                <span class="unpaid-action-title">Informasi Kas Latihan</span>
-                <span id="parentUnpaidCta" class="unpaid-action-cta">Lihat</span>
-              </span>
-              <span id="parentUnpaidNoticeText" class="unpaid-action-desc"></span>
-            </span>
-          </button>
-
-          <!-- Daftar Riwayat Kehadiran Per Sesi (Langsung Tampil di Layar Pertama) -->
-          <section class="history-section" aria-labelledby="riwayatHeading">
-            <div class="history-section-head">
-              <h2 id="riwayatHeading" class="history-section-title">Riwayat Latihan &amp; Kas</h2>
-              <span id="totalRiwayatCount" class="history-count-label">0 Sesi</span>
-            </div>
-
-            <div id="parentFilterTabs" class="filter-pill-row" role="tablist" aria-label="Filter riwayat latihan">
-              <button type="button" class="filter-pill-btn active" data-parent-filter="semua" role="tab" aria-selected="true">Semua</button>
-              <button type="button" class="filter-pill-btn" data-parent-filter="hadir" role="tab" aria-selected="false">Hadir</button>
-              <button type="button" class="filter-pill-btn" data-parent-filter="belum" role="tab" aria-selected="false">Belum Lunas</button>
-            </div>
-
-            <div id="parentSessionList" class="history-sheet">
-              <p class="history-empty-text">Memuat riwayat latihan ananda...</p>
-            </div>
-          </section>
+          <!-- Daftar Riwayat Terkelompok Per Bulan -->
+          <div id="parentSessionList">
+            <p class="history-empty-text">Memuat riwayat latihan ananda...</p>
+          </div>
         </div>
       </div>
 
       <!-- TAB 2: PRESTASI & SERTIFIKAT ANAK -->
       <div id="paneOrtuPrestasi" class="tab-pane hidden">
-        <div class="page-section-head">
-          <div style="min-width: 0; flex: 1;">
-            <h2 class="page-section-title">Prestasi &amp; Sertifikat</h2>
-            <p class="page-section-subtitle">Unggah Sertifikat dan Surat Keterangan Prestasi ananda agar tersimpan rapi oleh pelatih.</p>
+        <div class="n26-sheet n26-sheet-compact">
+          <div class="sheet-heading-row" style="margin-bottom: 10px;">
+            <div style="min-width: 0;">
+              <h2 class="sheet-title">Prestasi &amp; Sertifikat</h2>
+              <p class="sheet-subtitle">Simpan Sertifikat dan Surat Keterangan Prestasi ananda agar tercatat rapi oleh pelatih.</p>
+            </div>
+            <span id="statTotalPrestasi" class="sheet-pill-tag">0 Prestasi</span>
           </div>
+
+          <div class="stat-grid" style="margin-bottom: 12px;">
+            <div class="stat-box stat-box-success">
+              <div class="stat-box-title">Terverifikasi</div>
+              <div id="parentPrestasiVerifiedCount" class="stat-box-value text-success">0</div>
+            </div>
+            <div class="stat-box stat-box-warning">
+              <div class="stat-box-title">Menunggu Cek</div>
+              <div id="parentPrestasiPendingCount" class="stat-box-value text-warning">0</div>
+            </div>
+          </div>
+
+          <button id="btnAddPrestasi" type="button" class="btn btn-primary">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+            <span>Tambah Prestasi &amp; Sertifikat</span>
+          </button>
         </div>
 
-        <button id="btnAddPrestasi" type="button" class="btn btn-primary" style="margin-bottom: 14px;">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-          <span>Tambah Prestasi &amp; Sertifikat</span>
-        </button>
-
-        <div id="parentPrestasiList">
-          <p class="page-section-subtitle" style="text-align: center; padding: 14px 0;">Memuat arsip prestasi ananda...</p>
+        <div class="n26-sheet">
+          <div id="parentPrestasiList">
+            <p class="history-empty-text">Memuat arsip prestasi ananda...</p>
+          </div>
         </div>
       </div>
 
       <!-- TAB 3: BIODATA ANAK -->
       <div id="paneOrtuBiodata" class="tab-pane hidden">
-        <div class="card">
-          <div class="biodata-progress-head">
-            <h2 class="page-section-title" style="font-size: 1.06rem;">Biodata Ananda</h2>
-            <span id="biodataProgressLabel" class="biodata-count-pill">0/9 terisi</span>
+        <!-- Lembar Atas: Kartu Keanggotaan Digital Maroon + Ring Kelengkapan -->
+        <div class="n26-sheet n26-sheet-compact">
+          <div class="member-digital-card">
+            <div class="member-card-top">
+              <div style="min-width: 0;">
+                <div class="member-card-eyebrow">Kartu Anggota PS. RaBek</div>
+                <div id="bioCardName" class="member-card-title">Biodata Ananda</div>
+                <div id="biodataProgressLabel" class="member-card-sub">0/9 terisi</div>
+              </div>
+              <div id="biodataDonutChart"></div>
+            </div>
+
+            <div class="member-readonly-grid">
+              <div class="member-readonly-cell">
+                <div class="member-readonly-label">ID Siswa</div>
+                <div id="bioReadonlyId" class="member-readonly-val">-</div>
+              </div>
+              <div class="member-readonly-cell">
+                <div class="member-readonly-label">Tingkatan / Sabuk</div>
+                <div id="bioReadonlyTingkatan" class="member-readonly-val">-</div>
+              </div>
+              <div class="member-readonly-cell">
+                <div class="member-readonly-label">Tanggal Gabung</div>
+                <div id="bioReadonlyGabung" class="member-readonly-val">-</div>
+              </div>
+              <div class="member-readonly-cell">
+                <div class="member-readonly-label">Status</div>
+                <div id="bioReadonlyStatus" class="member-readonly-val">-</div>
+              </div>
+            </div>
           </div>
-          <div class="roster-progress-track" style="margin-bottom: 8px;">
-            <div id="biodataProgressFill" class="roster-progress-fill" style="width: 0%;"></div>
-          </div>
-          <p id="biodataProgressHint" class="page-section-subtitle" style="margin-top: 0;">
+
+          <p id="biodataProgressHint" class="field-hint" style="margin-top: 10px;">
             Lengkapi biodata anak agar administrasi padepokan dan pendaftaran turnamen berikutnya lebih mudah.
           </p>
-
-          <!-- Data Keanggotaan Read-Only (Kompak 2x2 Grid) -->
-          <div class="readonly-section">
-            <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap;">
-              <div style="font-size: 0.84rem; font-weight: 800; color: var(--text);">Data Keanggotaan</div>
-              <span style="font-size: 0.74rem; color: var(--text-muted);">Diatur oleh pelatih</span>
-            </div>
-            <div class="readonly-grid">
-              <div class="readonly-item">
-                <div class="readonly-label">ID Siswa</div>
-                <div id="bioReadonlyId" class="readonly-value">-</div>
-              </div>
-              <div class="readonly-item">
-                <div class="readonly-label">Tingkatan / Sabuk</div>
-                <div id="bioReadonlyTingkatan" class="readonly-value">-</div>
-              </div>
-              <div class="readonly-item">
-                <div class="readonly-label">Tanggal Gabung</div>
-                <div id="bioReadonlyGabung" class="readonly-value">-</div>
-              </div>
-              <div class="readonly-item">
-                <div class="readonly-label">Status</div>
-                <div id="bioReadonlyStatus" class="readonly-value">-</div>
-              </div>
-            </div>
-          </div>
         </div>
 
-        <div class="card">
-          <h3 class="section-subhead" style="font-size: 0.98rem; margin-bottom: 14px;">Lengkapi / Perbarui Biodata</h3>
+        <!-- Lembar Bawah: Form Edit Biodata + Unsaved Indicator -->
+        <div class="n26-sheet">
+          <div class="sheet-heading-row" style="margin-bottom: 12px;">
+            <h3 class="sheet-title" style="font-size: 1.04rem;">Lengkapi / Perbarui Biodata</h3>
+            <span id="biodataDirtyPill" class="dirty-badge-pill hidden">Belum disimpan</span>
+          </div>
 
           <div id="biodataFormAlert" class="feedback-card" role="alert" style="margin-top: 0; margin-bottom: 14px;"></div>
 
@@ -343,12 +366,12 @@
 
     </section>
 
-    <!-- MODAL TAMBAH / EDIT PRESTASI -->
+    <!-- BOTTOM SHEET TAMBAH / EDIT PRESTASI -->
     <div id="prestasiModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="prestasiModalTitle">
       <div class="modal-dialog modal-dialog-scroll">
         <div class="modal-header">
           <div class="modal-icon-svg" aria-hidden="true">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="6"></circle><path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11"></path></svg>
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="6"></circle><path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11"></path></svg>
           </div>
           <div style="min-width: 0; flex: 1;">
             <h3 id="prestasiModalTitle" class="modal-title">Tambah Prestasi Ananda</h3>
@@ -409,7 +432,7 @@
               </div>
             </div>
 
-            <div class="form-group" style="margin-bottom: 8px;">
+            <div class="form-group" style="margin-bottom: 6px;">
               <div id="slotSkBox" class="upload-slot-box">
                 <input type="file" id="inputFileSkPrestasi" class="upload-slot-input" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf">
                 <label for="inputFileSkPrestasi" class="upload-slot-trigger">
@@ -440,7 +463,7 @@
 
   </main>
 
-  <!-- Bottom Navigation Bar Portal Wali Murid (3 Tab) -->
+  <!-- Floating Translucent Glass Pill Bottom Navigation (3 Tab) -->
   <nav id="parentBottomNav" class="bottom-nav nav-3 hidden" aria-label="Navigasi Portal Wali Murid">
     <button type="button" class="bottom-nav-item active" data-parent-tab="paneOrtuAbsensi" aria-label="Tab Absensi" aria-current="page">
       <span class="nav-icon-pill" aria-hidden="true">
@@ -462,8 +485,9 @@
     </button>
   </nav>
 
-  <script src="js/common.js?v=2.2"></script>
-  <script src="js/ortu.js?v=3.3"></script>
-  <script src="js/pwa.js?v=2.5"></script>
+  <script src="js/common.js?v=2.3"></script>
+  <script src="js/charts.js?v=1.0"></script>
+  <script src="js/ortu.js?v=4.0"></script>
+  <script src="js/pwa.js?v=2.6"></script>
 </body>
 </html>

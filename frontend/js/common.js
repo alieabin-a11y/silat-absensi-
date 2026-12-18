@@ -495,14 +495,36 @@ async function openPrestasiDocViewer(options) {
   }
 }
 
+function formatBulanTahunIndo(ym) {
+  const bulanNames = [
+    'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+  ];
+  const parts = String(ym || '').split('-');
+  if (parts.length < 2) return ym || '-';
+  const idx = parseInt(parts[1], 10) - 1;
+  return `${bulanNames[idx] || parts[1]} ${parts[0]}`;
+}
+
+function getRankMedalInfo(peringkat) {
+  const p = String(peringkat || '').toLowerCase();
+  if (p.includes('juara 1')) return { cls: 'medal-gold', label: '1' };
+  if (p.includes('juara 2')) return { cls: 'medal-silver', label: '2' };
+  if (p.includes('juara 3')) return { cls: 'medal-bronze', label: '3' };
+  if (p.includes('harapan')) return { cls: 'medal-other', label: 'H' };
+  return { cls: 'medal-other', label: 'P' };
+}
+
 window.PSRabek = {
   API_URL,
   COACH_WA_PHONE,
   escapeHtml,
   formatTanggalIndo,
   formatTanggalPendekIndo,
+  formatBulanTahunIndo,
   formatNamaLatihan,
   getSessionBadgeInfo,
+  getRankMedalInfo,
   formatFileSize,
   preparePrestasiUploadFile,
   openPrestasiDocViewer,

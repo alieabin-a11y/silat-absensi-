@@ -1,11 +1,12 @@
 // Service Worker - PS. RaBek (Absensi Silat Putra Setia)
-const CACHE_NAME = 'ps-rabek-v16';
+const CACHE_NAME = 'ps-rabek-v17';
 const STATIC_ASSETS = [
   './',
   './index.html',
   './ortu.html',
   './css/style.css',
   './js/common.js',
+  './js/charts.js',
   './js/app.js',
   './js/ortu.js',
   './js/pwa.js',
@@ -72,13 +73,13 @@ self.addEventListener('fetch', (event) => {
           }
           return networkResponse;
         })
-        .catch(() => caches.match(event.request))
+        .catch(() => caches.match(event.request, { ignoreSearch: true }))
     );
     return;
   }
 
   event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
+    caches.match(event.request, { ignoreSearch: true }).then((cachedResponse) => {
       const fetchPromise = fetch(event.request)
         .then((networkResponse) => {
           if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {

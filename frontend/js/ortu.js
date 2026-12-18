@@ -1,7 +1,8 @@
 /**
- * ortu.js - Logika Portal Wali Murid PS. RaBek (Putra Setia Rawa Bebek)
+ * ortu.js - Logika Portal Wali Murid PS. RaBek v3.1 (Putra Setia Rawa Bebek)
  *
- * Fitur: Login ID + PIN, Riwayat Kehadiran Reguler/Tambahan, Prestasi & Unggah Dokumen, Biodata Anak.
+ * Fitur: Login ID + PIN, Grafik Donut & Konsistensi Kehadiran, Riwayat Terkelompok Per Bulan,
+ * Prestasi & Unggah Dokumen Privat, Kartu Keanggotaan Digital & Biodata Anak (dengan guard belum disimpan).
  * Aturan keamanan: bebas dari nominal uang dan PIN tidak ditampilkan kembali.
  */
 
@@ -14,6 +15,9 @@ let currentParentFilter = 'semua';
 let currentParentTab = 'paneOrtuAbsensi';
 let lastParentModalTriggerEl = null;
 let parentPrestasiModalSeq = 0;
+let isBiodataDirty = false;
+let biodataDraftRev = 0;
+let switchToPrestasiOnSave = false;
 
 // DOM Elements - Login & Header
 const loginParentSection = document.getElementById('loginParentSection');
@@ -32,22 +36,27 @@ const btnRefreshParent = document.getElementById('btnRefreshParent');
 const parentBottomNav = document.getElementById('parentBottomNav');
 const waHelpLink = document.getElementById('waHelpLink');
 
-// DOM Elements - Tab Absensi
-const displayChildAvatar = document.getElementById('displayChildAvatar');
+// DOM Elements - Tab Absensi & Charts
 const displayChildName = document.getElementById('displayChildName');
 const displayChildMeta = document.getElementById('displayChildMeta');
 const heroAttendanceSummary = document.getElementById('heroAttendanceSummary');
+const parentDonutChart = document.getElementById('parentDonutChart');
+const parentConsistencyChart = document.getElementById('parentConsistencyChart');
+const parentQuickActions = document.getElementById('parentQuickActions');
 const bannerNonaktif = document.getElementById('bannerNonaktif');
 const textPesanNonaktif = document.getElementById('textPesanNonaktif');
 const activeStudentContent = document.getElementById('activeStudentContent');
 
 const displayPercentText = document.getElementById('displayPercentText');
 const displayHadirRatio = document.getElementById('displayHadirRatio');
-const progressFillBar = document.getElementById('progressFillBar');
 const displayScheduleNote = document.getElementById('displayScheduleNote');
-const statHadirUmum = document.getElementById('statHadirUmum');
 const statTotalPrestasi = document.getElementById('statTotalPrestasi');
+const statTotalPrestasiBadge = document.getElementById('statTotalPrestasiBadge');
+const parentPrestasiVerifiedCount = document.getElementById('parentPrestasiVerifiedCount');
+const parentPrestasiPendingCount = document.getElementById('parentPrestasiPendingCount');
 const btnStatGoPrestasi = document.getElementById('btnStatGoPrestasi');
+const btnQuickAddPrestasi = document.getElementById('btnQuickAddPrestasi');
+const btnQuickGoBiodata = document.getElementById('btnQuickGoBiodata');
 const parentUnpaidNotice = document.getElementById('parentUnpaidNotice');
 const parentUnpaidNoticeText = document.getElementById('parentUnpaidNoticeText');
 const parentUnpaidCta = document.getElementById('parentUnpaidCta');
@@ -55,7 +64,7 @@ const totalRiwayatCount = document.getElementById('totalRiwayatCount');
 const parentSessionList = document.getElementById('parentSessionList');
 const parentFilterBtns = document.querySelectorAll('[data-parent-filter]');
 
-// DOM Elements - Tab Prestasi & Modal
+// DOM Elements - Tab Prestasi & Bottom Sheet Modal
 const btnAddPrestasi = document.getElementById('btnAddPrestasi');
 const parentPrestasiList = document.getElementById('parentPrestasiList');
 const prestasiModal = document.getElementById('prestasiModal');
@@ -81,9 +90,11 @@ const btnSavePrestasi = document.getElementById('btnSavePrestasi');
 const btnCancelPrestasi = document.getElementById('btnCancelPrestasi');
 
 // DOM Elements - Tab Biodata
+const bioCardName = document.getElementById('bioCardName');
 const biodataProgressLabel = document.getElementById('biodataProgressLabel');
-const biodataProgressFill = document.getElementById('biodataProgressFill');
+const biodataDonutChart = document.getElementById('biodataDonutChart');
 const biodataProgressHint = document.getElementById('biodataProgressHint');
+const biodataDirtyPill = document.getElementById('biodataDirtyPill');
 const bioReadonlyId = document.getElementById('bioReadonlyId');
 const bioReadonlyTingkatan = document.getElementById('bioReadonlyTingkatan');
 const bioReadonlyGabung = document.getElementById('bioReadonlyGabung');
@@ -112,10 +123,10 @@ function showParentToast(type, title, desc, duration) {
   const toast = document.createElement('div');
   toast.className = `scan-toast ${safeType}`;
   const iconSvg = safeType === 'success'
-    ? '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>'
+    ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>'
     : (safeType === 'error'
-      ? '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>'
-      : '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>');
+      ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>'
+      : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>');
 
   toast.innerHTML = `
     <div class="scan-toast-icon">${iconSvg}</div>
@@ -151,6 +162,13 @@ function getTodayLocalYMD() {
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+
+function setBiodataDirty(dirty) {
+  isBiodataDirty = Boolean(dirty);
+  if (biodataDirtyPill) {
+    biodataDirtyPill.classList.toggle('hidden', !isBiodataDirty);
+  }
 }
 
 // Inisialisasi
@@ -205,13 +223,24 @@ document.addEventListener('DOMContentLoaded', () => {
       const btn = e.target.closest('[data-parent-tab]');
       if (btn && btn.dataset.parentTab) {
         e.preventDefault();
-        switchParentTab(btn.dataset.parentTab);
+        requestSwitchParentTab(btn.dataset.parentTab);
       }
     });
   }
 
   if (btnStatGoPrestasi) {
-    btnStatGoPrestasi.addEventListener('click', () => switchParentTab('paneOrtuPrestasi'));
+    btnStatGoPrestasi.addEventListener('click', () => requestSwitchParentTab('paneOrtuPrestasi'));
+  }
+
+  if (btnQuickAddPrestasi) {
+    btnQuickAddPrestasi.addEventListener('click', () => {
+      switchToPrestasiOnSave = true;
+      openPrestasiModal(null);
+    });
+  }
+
+  if (btnQuickGoBiodata) {
+    btnQuickGoBiodata.addEventListener('click', () => requestSwitchParentTab('paneOrtuBiodata'));
   }
 
   if (parentUnpaidNotice) {
@@ -230,7 +259,12 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  if (btnAddPrestasi) btnAddPrestasi.addEventListener('click', () => openPrestasiModal(null));
+  if (btnAddPrestasi) {
+    btnAddPrestasi.addEventListener('click', () => {
+      switchToPrestasiOnSave = false;
+      openPrestasiModal(null);
+    });
+  }
   if (btnSavePrestasi) btnSavePrestasi.addEventListener('click', handleSavePrestasi);
   if (btnCancelPrestasi) btnCancelPrestasi.addEventListener('click', closePrestasiModal);
   if (btnClosePrestasiModal) btnClosePrestasiModal.addEventListener('click', closePrestasiModal);
@@ -249,6 +283,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (formParentBiodata) {
     formParentBiodata.addEventListener('submit', handleSaveBiodata);
+    formParentBiodata.addEventListener('input', () => {
+      biodataDraftRev++;
+      setBiodataDirty(true);
+    });
+    formParentBiodata.addEventListener('change', () => {
+      biodataDraftRev++;
+      setBiodataDirty(true);
+    });
   }
 
   document.addEventListener('keydown', (e) => {
@@ -279,7 +321,27 @@ function syncUnpaidBannerState() {
   }
 }
 
-// Navigasi Tab Portal Wali Murid
+// Navigasi Tab Portal Wali Murid (dengan Unsaved Biodata Guard)
+
+async function requestSwitchParentTab(tabId) {
+  if (!tabId || tabId === currentParentTab) return;
+  if (currentParentTab === 'paneOrtuBiodata' && isBiodataDirty) {
+    const leave = await openConfirmModal({
+      title: 'Perubahan Biodata Belum Disimpan',
+      message: 'Anda sudah mengubah beberapa kolom biodata. Pindah tab sekarang dan abaikan perubahan?',
+      confirmText: 'Ya, Abaikan Perubahan',
+      cancelText: 'Kembali Simpan',
+      variant: 'danger'
+    });
+    if (!leave) return;
+    if (cachedParentData && cachedParentData.siswa) {
+      renderParentBiodata(cachedParentData.siswa);
+    } else {
+      setBiodataDirty(false);
+    }
+  }
+  switchParentTab(tabId);
+}
 
 function switchParentTab(tabId) {
   if (!tabId) return;
@@ -301,7 +363,6 @@ function switchParentTab(tabId) {
     if (pane) pane.classList.toggle('hidden', id !== tabId);
   });
 
-  // Hindari pengulangan nama anak di header saat kartu profil beranda sedang tampil
   if (headerStudentName) {
     headerStudentName.classList.toggle('hidden', tabId === 'paneOrtuAbsensi');
   }
@@ -315,10 +376,12 @@ function switchParentTab(tabId) {
 // Auth / Login
 
 function showParentLogin(clearPin = false) {
+  document.body.classList.add('is-auth-view');
   loginParentSection.classList.remove('hidden');
   portalParentSection.classList.add('hidden');
   parentHeaderProfile.classList.add('hidden');
   if (parentBottomNav) parentBottomNav.classList.add('hidden');
+  setBiodataDirty(false);
   if (clearPin && inputStudentPin) {
     inputStudentPin.value = '';
   }
@@ -410,10 +473,11 @@ async function loadParentPortal(idSiswa, pin, saveToStorage = false) {
   }
 }
 
-// Render Tampilan Dashboard
+// Render Tampilan Dashboard & Charts
 
 function renderParentPortal(data) {
   cachedParentData = data;
+  document.body.classList.remove('is-auth-view');
   loginParentSection.classList.add('hidden');
   portalParentSection.classList.remove('hidden');
   parentHeaderProfile.classList.remove('hidden');
@@ -422,51 +486,77 @@ function renderParentPortal(data) {
   updateProfileHeaderAndCard(s);
 
   if (data.isNonaktif) {
-    bannerNonaktif.style.display = 'block';
+    if (bannerNonaktif) {
+      bannerNonaktif.classList.remove('hidden');
+      bannerNonaktif.style.display = 'block';
+    }
     textPesanNonaktif.textContent = data.pesan || 'Status keanggotaan ananda saat ini Nonaktif. Silakan hubungi pelatih untuk informasi lebih lanjut.';
-    activeStudentContent.style.display = 'none';
+    if (activeStudentContent) activeStudentContent.style.display = 'none';
     if (heroAttendanceSummary) heroAttendanceSummary.classList.add('hidden');
+    if (parentDonutChart) parentDonutChart.innerHTML = '';
+    if (parentConsistencyChart) parentConsistencyChart.innerHTML = '';
+    if (parentQuickActions) parentQuickActions.classList.add('hidden');
     if (parentBottomNav) parentBottomNav.classList.add('hidden');
     return;
   }
 
-  bannerNonaktif.style.display = 'none';
-  activeStudentContent.style.display = 'block';
+  if (bannerNonaktif) {
+    bannerNonaktif.classList.add('hidden');
+    bannerNonaktif.style.display = 'none';
+  }
+  if (activeStudentContent) activeStudentContent.style.display = 'block';
   if (heroAttendanceSummary) heroAttendanceSummary.classList.remove('hidden');
+  if (parentQuickActions) parentQuickActions.classList.remove('hidden');
   if (parentBottomNav) parentBottomNav.classList.remove('hidden');
   if (headerStudentName) {
     headerStudentName.classList.toggle('hidden', currentParentTab === 'paneOrtuAbsensi');
   }
 
-  // Statistik Kehadiran Reguler & Prestasi
+  // Statistik Kehadiran Reguler + Chart 1 Donut
   const stat = data.statistik || {};
   const totalUmum = stat.totalSesiUmum || 0;
+  const percent = stat.kehadiranUmumPersen || 0;
   if (totalUmum > 0) {
-    const percent = stat.kehadiranUmumPersen || 0;
     displayPercentText.textContent = `${percent}%`;
-    displayHadirRatio.textContent = `${stat.hadirUmum || 0} dari ${totalUmum} sesi`;
-    progressFillBar.style.width = `${percent}%`;
+    displayHadirRatio.textContent = `${stat.hadirUmum || 0} dari ${totalUmum} sesi reguler`;
+    if (window.PSCharts && parentDonutChart) {
+      window.PSCharts.renderDonutGauge(parentDonutChart, {
+        percent: percent,
+        size: 68,
+        strokeWidth: 7,
+        color: percent >= 85 ? 'var(--success)' : 'var(--primary)',
+        ariaLabel: `Keaktifan latihan reguler ${percent} persen, hadir ${stat.hadirUmum || 0} dari ${totalUmum} sesi`
+      });
+    }
   } else {
     displayPercentText.textContent = '-';
-    displayHadirRatio.textContent = 'Belum ada jadwal latihan reguler';
-    progressFillBar.style.width = '0%';
+    displayHadirRatio.textContent = 'Belum ada jadwal reguler';
+    if (window.PSCharts && parentDonutChart) {
+      window.PSCharts.renderDonutGauge(parentDonutChart, {
+        percent: 0,
+        size: 68,
+        strokeWidth: 7,
+        isEmpty: true,
+        centerText: '-',
+        ariaLabel: 'Belum ada jadwal latihan reguler'
+      });
+    }
+  }
+
+  // Chart 1B: Strip Konsistensi Adaptif 1..8 Sesi Terakhir
+  const list = data.riwayat || [];
+  if (window.PSCharts && parentConsistencyChart) {
+    window.PSCharts.renderParentConsistencyStrip(parentConsistencyChart, list, s && s.tglGabung);
   }
 
   if (displayScheduleNote) {
     const tambahanCount = stat.hadirTambahan || 0;
     displayScheduleNote.textContent = tambahanCount > 0
-      ? `Latihan reguler rutin setiap Sabtu malam. Ananda juga tercatat hadir ${tambahanCount} kali pada latihan tambahan.`
+      ? `Latihan reguler rutin setiap Sabtu malam. Ananda juga hadir ${tambahanCount} kali pada latihan tambahan.`
       : 'Latihan reguler rutin diadakan setiap hari Sabtu malam.';
   }
 
-  if (statHadirUmum) statHadirUmum.textContent = `${stat.hadirUmum || 0} Kali`;
-  const prestasiCount = (data.prestasi || []).length;
-  if (statTotalPrestasi) {
-    statTotalPrestasi.textContent = `${prestasiCount} Prestasi`;
-  }
-
-  // Pemberitahuan Kas Belum Lunas (Tanpa Nominal Uang)
-  const list = data.riwayat || [];
+  // Pemberitahuan Kas Belum Lunas (Kartu Editorial Gelap Interaktif, Tanpa Nominal Uang)
   const unpaidCount = list.filter(item => item.statusBayar === 'Belum').length;
   if (parentUnpaidNotice && parentUnpaidNoticeText) {
     if (unpaidCount > 0) {
@@ -483,31 +573,20 @@ function renderParentPortal(data) {
   renderParentBiodata(s);
 }
 
-function getInitials(fullName) {
-  const parts = String(fullName || '').trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return '';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[1][0]).toUpperCase();
-}
-
 function updateProfileHeaderAndCard(s) {
   if (!s) return;
   headerStudentName.textContent = s.panggilan || s.nama;
   displayChildName.textContent = s.nama + (s.panggilan ? ` (${s.panggilan})` : '');
-
-  if (displayChildAvatar) {
-    const initials = getInitials(s.nama);
-    if (initials) {
-      displayChildAvatar.textContent = initials;
-    }
+  if (bioCardName) {
+    bioCardName.textContent = s.nama || 'Biodata Ananda';
   }
 
-  const chips = [`<span class="hero-meta-chip">${escapeHtml(s.idSiswa)}</span>`];
+  const chips = [`<span class="sand-meta-chip">${escapeHtml(s.idSiswa)}</span>`];
   if (s.tingkatan) {
-    chips.push(`<span class="hero-meta-chip">${escapeHtml(s.tingkatan)}</span>`);
+    chips.push(`<span class="sand-meta-chip">${escapeHtml(s.tingkatan)}</span>`);
   }
   const isAktif = String(s.status || '').toLowerCase() === 'aktif';
-  chips.push(`<span class="hero-meta-chip">${isAktif ? '<span class="hero-status-dot" aria-hidden="true"></span>' : ''}${escapeHtml(s.status || 'Aktif')}</span>`);
+  chips.push(`<span class="sand-meta-chip">${isAktif ? '<span class="status-dot-live" aria-hidden="true"></span>' : ''}${escapeHtml(s.status || 'Aktif')}</span>`);
   displayChildMeta.innerHTML = chips.join('');
 }
 
@@ -522,7 +601,7 @@ function renderParentHistory() {
   totalRiwayatCount.textContent = `${filtered.length} dari ${list.length} Sesi`;
 
   if (list.length === 0) {
-    parentSessionList.innerHTML = '<p class="history-empty-text">Belum ada riwayat sesi latihan.</p>';
+    parentSessionList.innerHTML = '<div class="history-group-box"><p class="history-empty-text">Belum ada riwayat sesi latihan.</p></div>';
     return;
   }
 
@@ -530,7 +609,7 @@ function renderParentHistory() {
     const emptyMsg = currentParentFilter === 'belum'
       ? 'Alhamdulillah, semua kas latihan ananda sudah lunas!'
       : 'Belum ada catatan kehadiran pada kategori ini.';
-    parentSessionList.innerHTML = `<p class="history-empty-text">${emptyMsg}</p>`;
+    parentSessionList.innerHTML = `<div class="history-group-box"><p class="history-empty-text">${emptyMsg}</p></div>`;
     return;
   }
 
@@ -539,54 +618,76 @@ function renderParentHistory() {
   const pulseSvg = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></svg>';
   const minusSvg = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"></line></svg>';
 
-  parentSessionList.innerHTML = '';
+  // Kelompokkan riwayat per bulan (YYYY-MM) seperti feed aktivitas N26
+  const monthGroups = new Map();
   filtered.forEach(item => {
-    const el = document.createElement('div');
-    el.className = 'history-row';
+    const ym = String(item.tanggal || '').slice(0, 7) || 'lainnya';
+    if (!monthGroups.has(ym)) monthGroups.set(ym, []);
+    monthGroups.get(ym).push(item);
+  });
 
-    let iconCls = 'is-absent';
-    let iconSvg = minusSvg;
-    let hadirLabel = 'Tidak Hadir';
-    let hadirCls = 'history-status-absent';
-
-    if (item.statusHadir === 'Hadir') {
-      iconCls = 'is-hadir';
-      iconSvg = checkSvg;
-      hadirLabel = 'Hadir';
-      hadirCls = 'history-status-hadir';
-    } else if (item.statusHadir === 'Izin') {
-      iconCls = 'is-izin';
-      iconSvg = infoSvg;
-      hadirLabel = 'Izin';
-      hadirCls = 'history-status-izin';
-    } else if (item.statusHadir === 'Sakit') {
-      iconCls = 'is-sakit';
-      iconSvg = pulseSvg;
-      hadirLabel = 'Sakit';
-      hadirCls = 'history-status-sakit';
+  parentSessionList.innerHTML = '';
+  monthGroups.forEach((items, ym) => {
+    if (ym !== 'lainnya') {
+      const heading = document.createElement('div');
+      heading.className = 'list-month-heading';
+      heading.textContent = typeof formatBulanTahunIndo === 'function' ? formatBulanTahunIndo(ym) : ym;
+      parentSessionList.appendChild(heading);
     }
 
-    let bayarHtml = '';
-    if (item.statusBayar === 'Lunas') {
-      bayarHtml = '<span class="history-pay-paid">Kas: Lunas</span>';
-    } else if (item.statusBayar === 'Belum') {
-      bayarHtml = '<span class="history-pay-unpaid">Kas: Belum Lunas</span>';
-    }
+    const groupBox = document.createElement('div');
+    groupBox.className = 'history-group-box';
 
-    const badgeInfo = getSessionBadgeInfo(item.jenis);
+    items.forEach(item => {
+      const el = document.createElement('div');
+      el.className = 'history-row';
 
-    el.innerHTML = `
-      <span class="history-row-icon ${iconCls}" aria-hidden="true">${iconSvg}</span>
-      <div class="history-row-main">
-        <div class="history-row-title">${escapeHtml(formatNamaLatihan(item.jenis, item.keterangan))}</div>
-        <div class="history-row-meta">${escapeHtml(formatTanggalIndo(item.tanggal))} • ${escapeHtml(badgeInfo.label)}</div>
-      </div>
-      <div class="history-row-right">
-        <span class="${hadirCls}">${hadirLabel}</span>
-        ${bayarHtml}
-      </div>
-    `;
-    parentSessionList.appendChild(el);
+      let iconCls = 'is-absent';
+      let iconSvg = minusSvg;
+      let hadirLabel = 'Tidak Hadir';
+      let hadirCls = 'history-status-absent';
+
+      if (item.statusHadir === 'Hadir') {
+        iconCls = 'is-hadir';
+        iconSvg = checkSvg;
+        hadirLabel = 'Hadir';
+        hadirCls = 'history-status-hadir';
+      } else if (item.statusHadir === 'Izin') {
+        iconCls = 'is-izin';
+        iconSvg = infoSvg;
+        hadirLabel = 'Izin';
+        hadirCls = 'history-status-izin';
+      } else if (item.statusHadir === 'Sakit') {
+        iconCls = 'is-sakit';
+        iconSvg = pulseSvg;
+        hadirLabel = 'Sakit';
+        hadirCls = 'history-status-sakit';
+      }
+
+      let bayarHtml = '';
+      if (item.statusBayar === 'Lunas') {
+        bayarHtml = '<span class="history-pay-paid">Kas: Lunas</span>';
+      } else if (item.statusBayar === 'Belum') {
+        bayarHtml = '<span class="history-pay-unpaid">Kas: Belum Lunas</span>';
+      }
+
+      const badgeInfo = getSessionBadgeInfo(item.jenis);
+
+      el.innerHTML = `
+        <span class="history-row-icon ${iconCls}" aria-hidden="true">${iconSvg}</span>
+        <div class="history-row-main">
+          <div class="history-row-title">${escapeHtml(formatNamaLatihan(item.jenis, item.keterangan))}</div>
+          <div class="history-row-meta">${escapeHtml(formatTanggalIndo(item.tanggal))} • ${escapeHtml(badgeInfo.label)}</div>
+        </div>
+        <div class="history-row-right">
+          <span class="${hadirCls}">${hadirLabel}</span>
+          ${bayarHtml}
+        </div>
+      `;
+      groupBox.appendChild(el);
+    });
+
+    parentSessionList.appendChild(groupBox);
   });
 }
 
@@ -595,10 +696,13 @@ function renderParentHistory() {
 function renderParentPrestasi() {
   if (!parentPrestasiList) return;
   const list = (cachedParentData && cachedParentData.prestasi) || [];
+  const verifiedCount = list.filter(p => p.statusVerifikasi === 'Terverifikasi').length;
+  const pendingCount = list.length - verifiedCount;
 
-  if (statTotalPrestasi) {
-    statTotalPrestasi.textContent = `${list.length} Prestasi`;
-  }
+  if (statTotalPrestasi) statTotalPrestasi.textContent = `${list.length} Prestasi`;
+  if (statTotalPrestasiBadge) statTotalPrestasiBadge.textContent = `${list.length}`;
+  if (parentPrestasiVerifiedCount) parentPrestasiVerifiedCount.textContent = `${verifiedCount}`;
+  if (parentPrestasiPendingCount) parentPrestasiPendingCount.textContent = `${pendingCount}`;
 
   if (list.length === 0) {
     parentPrestasiList.innerHTML = `
@@ -621,9 +725,10 @@ function renderParentPrestasi() {
   list.forEach(item => {
     const isVerified = item.statusVerifikasi === 'Terverifikasi';
     const hasMissingDoc = !item.hasSertifikat || !item.hasSkPrestasi;
+    const medal = typeof getRankMedalInfo === 'function' ? getRankMedalInfo(item.peringkat) : { cls: 'medal-gold', label: '1' };
 
     const card = document.createElement('div');
-    card.className = `prestasi-card ${isVerified ? 'prestasi-card-verified' : 'prestasi-card-pending'}`;
+    card.className = 'prestasi-card';
 
     const sertifikatHtml = item.hasSertifikat
       ? `<button type="button" class="doc-link-btn btn-view-parent-doc" data-doc-type="sertifikat" aria-label="Buka Sertifikat ${escapeHtml(item.namaTurnamen)}">${docSvg}<span>Sertifikat</span></button>`
@@ -635,7 +740,8 @@ function renderParentPrestasi() {
 
     card.innerHTML = `
       <div class="prestasi-card-top">
-        <div style="min-width: 0; flex: 1;">
+        <span class="medal-circle ${medal.cls}" aria-hidden="true">${medal.label}</span>
+        <div class="prestasi-head-text">
           <div class="prestasi-title">${escapeHtml(item.namaTurnamen)}</div>
           <div class="prestasi-subtitle">${escapeHtml(formatTanggalIndo(item.tanggalTurnamen))}</div>
         </div>
@@ -679,7 +785,10 @@ function renderParentPrestasi() {
 
     const btnEdit = card.querySelector('.btn-edit-prestasi');
     if (btnEdit) {
-      btnEdit.addEventListener('click', () => openPrestasiModal(item));
+      btnEdit.addEventListener('click', () => {
+        switchToPrestasiOnSave = false;
+        openPrestasiModal(item);
+      });
     }
     const btnDel = card.querySelector('.btn-delete-prestasi');
     if (btnDel) {
@@ -710,6 +819,7 @@ function openPrestasiModal(existingItem) {
   lastParentModalTriggerEl = document.activeElement;
 
   prestasiFormAlert.style.display = 'none';
+  if (btnSavePrestasi) btnSavePrestasi.disabled = false;
   inputFileSertifikat.value = '';
   inputFileSkPrestasi.value = '';
   slotSertifikatBox.classList.remove('has-file');
@@ -761,6 +871,7 @@ function openPrestasiModal(existingItem) {
 function closePrestasiModal() {
   if (!prestasiModal) return;
   parentPrestasiModalSeq++;
+  switchToPrestasiOnSave = false;
   prestasiModal.classList.add('hidden');
   if (typeof restoreModalFocus === 'function') restoreModalFocus(lastParentModalTriggerEl);
   lastParentModalTriggerEl = null;
@@ -799,6 +910,7 @@ async function handleSavePrestasi() {
   }
 
   const modalSession = parentPrestasiModalSeq;
+  const shouldGoPrestasi = switchToPrestasiOnSave;
   const originalBtnText = btnSavePrestasi.textContent;
   btnSavePrestasi.disabled = true;
   btnSavePrestasi.innerHTML = '<span class="spinner"></span> Menyiapkan dokumen...';
@@ -840,7 +952,10 @@ async function handleSavePrestasi() {
         cachedParentData.prestasi.unshift(saved);
       }
       renderParentPrestasi();
-      if (modalSession === parentPrestasiModalSeq) closePrestasiModal();
+      if (modalSession === parentPrestasiModalSeq) {
+        closePrestasiModal();
+        if (shouldGoPrestasi) switchParentTab('paneOrtuPrestasi');
+      }
       showParentToast('success', 'Prestasi Tersimpan', res.message || 'Dokumen prestasi berhasil disimpan.');
     } else if (modalSession === parentPrestasiModalSeq) {
       showPrestasiFormError(res.message || 'Gagal menyimpan prestasi. Periksa kembali isian Anda.');
@@ -885,7 +1000,7 @@ async function handleDeletePrestasi(item) {
 
 function renderParentBiodata(s) {
   if (!s) return;
-
+  if (bioCardName) bioCardName.textContent = s.nama || 'Biodata Ananda';
   if (bioReadonlyId) bioReadonlyId.textContent = s.idSiswa || '-';
   if (bioReadonlyTingkatan) bioReadonlyTingkatan.textContent = s.tingkatan || 'Belum diisi pelatih';
   if (bioReadonlyGabung) bioReadonlyGabung.textContent = s.tglGabung ? formatTanggalIndo(s.tglGabung) : '-';
@@ -907,6 +1022,7 @@ function renderParentBiodata(s) {
       : 'Biodata belum pernah diperbarui lewat portal ini.';
   }
 
+  setBiodataDirty(false);
   updateBiodataCompleteness(s);
 }
 
@@ -922,11 +1038,18 @@ function updateBiodataCompleteness(s) {
 
   if (biodataProgressLabel) {
     biodataProgressLabel.textContent = `${filledCount}/${totalCount} terisi`;
-    biodataProgressLabel.classList.toggle('is-complete', isComplete);
   }
-  if (biodataProgressFill) {
-    biodataProgressFill.style.width = `${pct}%`;
-    biodataProgressFill.classList.toggle('is-complete', isComplete);
+  if (window.PSCharts && biodataDonutChart) {
+    window.PSCharts.renderDonutGauge(biodataDonutChart, {
+      percent: pct,
+      size: 48,
+      strokeWidth: 5,
+      color: isComplete ? '#4ADE80' : '#E8C55A',
+      trackColor: 'rgba(255, 255, 255, 0.22)',
+      textColor: '#FFFFFF',
+      centerText: `${filledCount}/${totalCount}`,
+      ariaLabel: `Kelengkapan biodata ${filledCount} dari ${totalCount} kolom terisi`
+    });
   }
   if (biodataProgressHint) {
     biodataProgressHint.textContent = isComplete
@@ -971,6 +1094,7 @@ async function handleSaveBiodata(e) {
     }
   }
 
+  const submittedRev = biodataDraftRev;
   btnSaveBiodata.disabled = true;
   btnSaveBiodata.innerHTML = '<span class="spinner"></span> Menyimpan biodata...';
 
@@ -990,7 +1114,15 @@ async function handleSaveBiodata(e) {
     if (res.ok && res.data && res.data.siswa) {
       cachedParentData.siswa = res.data.siswa;
       updateProfileHeaderAndCard(res.data.siswa);
-      renderParentBiodata(res.data.siswa);
+      if (!isBiodataDirty || biodataDraftRev === submittedRev) {
+        renderParentBiodata(res.data.siswa);
+      } else {
+        if (bioCardName) bioCardName.textContent = res.data.siswa.nama || 'Biodata Ananda';
+        if (bioLastUpdatedText && res.data.siswa.updatedAt) {
+          bioLastUpdatedText.textContent = `Terakhir diperbarui: ${res.data.siswa.updatedAt} WIB`;
+        }
+        updateBiodataCompleteness(res.data.siswa);
+      }
       showBiodataAlert('success', 'Biodata ananda berhasil disimpan.');
       showParentToast('success', 'Biodata Tersimpan', 'Data terbaru ananda sudah tercatat di sistem.');
     } else {
