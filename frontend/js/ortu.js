@@ -36,6 +36,7 @@ const waHelpLink = document.getElementById('waHelpLink');
 const displayChildAvatar = document.getElementById('displayChildAvatar');
 const displayChildName = document.getElementById('displayChildName');
 const displayChildMeta = document.getElementById('displayChildMeta');
+const heroAttendanceSummary = document.getElementById('heroAttendanceSummary');
 const bannerNonaktif = document.getElementById('bannerNonaktif');
 const textPesanNonaktif = document.getElementById('textPesanNonaktif');
 const activeStudentContent = document.getElementById('activeStudentContent');
@@ -49,6 +50,7 @@ const statTotalPrestasi = document.getElementById('statTotalPrestasi');
 const btnStatGoPrestasi = document.getElementById('btnStatGoPrestasi');
 const parentUnpaidNotice = document.getElementById('parentUnpaidNotice');
 const parentUnpaidNoticeText = document.getElementById('parentUnpaidNoticeText');
+const parentUnpaidCta = document.getElementById('parentUnpaidCta');
 const totalRiwayatCount = document.getElementById('totalRiwayatCount');
 const parentSessionList = document.getElementById('parentSessionList');
 const parentFilterBtns = document.querySelectorAll('[data-parent-filter]');
@@ -212,15 +214,19 @@ document.addEventListener('DOMContentLoaded', () => {
     btnStatGoPrestasi.addEventListener('click', () => switchParentTab('paneOrtuPrestasi'));
   }
 
+  if (parentUnpaidNotice) {
+    parentUnpaidNotice.addEventListener('click', () => {
+      const nextFilter = currentParentFilter === 'belum' ? 'semua' : 'belum';
+      setParentHistoryFilter(nextFilter);
+      if (nextFilter === 'belum' && parentSessionList) {
+        parentSessionList.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    });
+  }
+
   parentFilterBtns.forEach(btn => {
     btn.addEventListener('click', () => {
-      currentParentFilter = btn.dataset.parentFilter || 'semua';
-      parentFilterBtns.forEach(b => {
-        const isSelected = b === btn;
-        b.classList.toggle('active', isSelected);
-        b.setAttribute('aria-selected', isSelected ? 'true' : 'false');
-      });
-      renderParentHistory();
+      setParentHistoryFilter(btn.dataset.parentFilter || 'semua');
     });
   });
 
@@ -252,6 +258,27 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 
+function setParentHistoryFilter(filter) {
+  currentParentFilter = ['semua', 'hadir', 'belum'].includes(filter) ? filter : 'semua';
+  parentFilterBtns.forEach(b => {
+    const isSelected = (b.dataset.parentFilter || 'semua') === currentParentFilter;
+    b.classList.toggle('active', isSelected);
+    b.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+  });
+  syncUnpaidBannerState();
+  renderParentHistory();
+}
+
+function syncUnpaidBannerState() {
+  if (!parentUnpaidNotice) return;
+  const isFilteredUnpaid = currentParentFilter === 'belum';
+  parentUnpaidNotice.classList.toggle('is-active-filter', isFilteredUnpaid);
+  parentUnpaidNotice.setAttribute('aria-pressed', isFilteredUnpaid ? 'true' : 'false');
+  if (parentUnpaidCta) {
+    parentUnpaidCta.textContent = isFilteredUnpaid ? 'Tampilkan Semua' : 'Lihat';
+  }
+}
+
 // Navigasi Tab Portal Wali Murid
 
 function switchParentTab(tabId) {
@@ -273,6 +300,11 @@ function switchParentTab(tabId) {
     const pane = document.getElementById(id);
     if (pane) pane.classList.toggle('hidden', id !== tabId);
   });
+
+  // Hindari pengulangan nama anak di header saat kartu profil beranda sedang tampil
+  if (headerStudentName) {
+    headerStudentName.classList.toggle('hidden', tabId === 'paneOrtuAbsensi');
+  }
 
   window.scrollTo({ top: 0, behavior: 'instant' });
   if (window.history && typeof window.history.replaceState === 'function') {
@@ -393,13 +425,18 @@ function renderParentPortal(data) {
     bannerNonaktif.style.display = 'block';
     textPesanNonaktif.textContent = data.pesan || 'Status keanggotaan ananda saat ini Nonaktif. Silakan hubungi pelatih untuk informasi lebih lanjut.';
     activeStudentContent.style.display = 'none';
+    if (heroAttendanceSummary) heroAttendanceSummary.classList.add('hidden');
     if (parentBottomNav) parentBottomNav.classList.add('hidden');
     return;
   }
 
   bannerNonaktif.style.display = 'none';
   activeStudentContent.style.display = 'block';
+  if (heroAttendanceSummary) heroAttendanceSummary.classList.remove('hidden');
   if (parentBottomNav) parentBottomNav.classList.remove('hidden');
+  if (headerStudentName) {
+    headerStudentName.classList.toggle('hidden', currentParentTab === 'paneOrtuAbsensi');
+  }
 
   // Statistik Kehadiran Reguler & Prestasi
   const stat = data.statistik || {};
@@ -422,7 +459,7 @@ function renderParentPortal(data) {
       : 'Latihan reguler rutin diadakan setiap hari Sabtu malam.';
   }
 
-  statHadirUmum.textContent = `${stat.hadirUmum || 0} Kali`;
+  if (statHadirUmum) statHadirUmum.textContent = `${stat.hadirUmum || 0} Kali`;
   const prestasiCount = (data.prestasi || []).length;
   if (statTotalPrestasi) {
     statTotalPrestasi.textContent = `${prestasiCount} Prestasi`;
@@ -433,8 +470,9 @@ function renderParentPortal(data) {
   const unpaidCount = list.filter(item => item.statusBayar === 'Belum').length;
   if (parentUnpaidNotice && parentUnpaidNoticeText) {
     if (unpaidCount > 0) {
-      parentUnpaidNotice.style.display = 'block';
+      parentUnpaidNotice.style.display = 'flex';
       parentUnpaidNoticeText.textContent = `Ada ${unpaidCount} sesi latihan dengan status kas Belum Lunas. Pembayaran dapat diserahkan langsung kepada pelatih saat latihan berikutnya.`;
+      syncUnpaidBannerState();
     } else {
       parentUnpaidNotice.style.display = 'none';
     }
@@ -484,7 +522,7 @@ function renderParentHistory() {
   totalRiwayatCount.textContent = `${filtered.length} dari ${list.length} Sesi`;
 
   if (list.length === 0) {
-    parentSessionList.innerHTML = '<p style="font-size: 0.85rem; color: var(--text-muted); text-align: center; padding: 16px 0;">Belum ada riwayat sesi latihan.</p>';
+    parentSessionList.innerHTML = '<p class="history-empty-text">Belum ada riwayat sesi latihan.</p>';
     return;
   }
 
@@ -492,50 +530,60 @@ function renderParentHistory() {
     const emptyMsg = currentParentFilter === 'belum'
       ? 'Alhamdulillah, semua kas latihan ananda sudah lunas!'
       : 'Belum ada catatan kehadiran pada kategori ini.';
-    parentSessionList.innerHTML = `<p style="font-size: 0.85rem; color: var(--text-muted); text-align: center; padding: 16px 0;">${emptyMsg}</p>`;
+    parentSessionList.innerHTML = `<p class="history-empty-text">${emptyMsg}</p>`;
     return;
   }
 
-  const calSvg = '<svg class="inline-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>';
+  const checkSvg = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+  const infoSvg = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>';
+  const pulseSvg = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></svg>';
+  const minusSvg = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"></line></svg>';
 
   parentSessionList.innerHTML = '';
   filtered.forEach(item => {
     const el = document.createElement('div');
-    el.className = 'parent-session-item';
+    el.className = 'history-row';
 
-    let hadirBadge = '';
+    let iconCls = 'is-absent';
+    let iconSvg = minusSvg;
+    let hadirLabel = 'Tidak Hadir';
+    let hadirCls = 'history-status-absent';
+
     if (item.statusHadir === 'Hadir') {
-      hadirBadge = '<span class="badge-paid">Hadir</span>';
+      iconCls = 'is-hadir';
+      iconSvg = checkSvg;
+      hadirLabel = 'Hadir';
+      hadirCls = 'history-status-hadir';
     } else if (item.statusHadir === 'Izin') {
-      hadirBadge = '<span class="badge-izin">Izin</span>';
+      iconCls = 'is-izin';
+      iconSvg = infoSvg;
+      hadirLabel = 'Izin';
+      hadirCls = 'history-status-izin';
     } else if (item.statusHadir === 'Sakit') {
-      hadirBadge = '<span class="badge-sakit">Sakit</span>';
-    } else {
-      hadirBadge = '<span class="badge-absent">Tidak Hadir</span>';
+      iconCls = 'is-sakit';
+      iconSvg = pulseSvg;
+      hadirLabel = 'Sakit';
+      hadirCls = 'history-status-sakit';
     }
 
-    let bayarBadge = '';
+    let bayarHtml = '';
     if (item.statusBayar === 'Lunas') {
-      bayarBadge = '<span class="badge-paid">Kas: Lunas</span>';
+      bayarHtml = '<span class="history-pay-paid">Kas: Lunas</span>';
     } else if (item.statusBayar === 'Belum') {
-      bayarBadge = '<span class="badge-unpaid">Kas: Belum Lunas</span>';
+      bayarHtml = '<span class="history-pay-unpaid">Kas: Belum Lunas</span>';
     }
 
     const badgeInfo = getSessionBadgeInfo(item.jenis);
 
     el.innerHTML = `
-      <div style="flex: 1; min-width: 0;">
-        <div class="parent-session-title">
-          ${escapeHtml(formatNamaLatihan(item.jenis, item.keterangan))}
-        </div>
-        <div class="parent-session-meta">
-          <span style="display: inline-flex; align-items: center; gap: 4px;">${calSvg}${escapeHtml(formatTanggalIndo(item.tanggal))}</span>
-          <span class="session-badge ${badgeInfo.cls}" style="font-size: 0.67rem; padding: 1px 7px;">${escapeHtml(badgeInfo.label)}</span>
-        </div>
+      <span class="history-row-icon ${iconCls}" aria-hidden="true">${iconSvg}</span>
+      <div class="history-row-main">
+        <div class="history-row-title">${escapeHtml(formatNamaLatihan(item.jenis, item.keterangan))}</div>
+        <div class="history-row-meta">${escapeHtml(formatTanggalIndo(item.tanggal))} • ${escapeHtml(badgeInfo.label)}</div>
       </div>
-      <div class="parent-session-badges">
-        ${hadirBadge}
-        ${bayarBadge}
+      <div class="history-row-right">
+        <span class="${hadirCls}">${hadirLabel}</span>
+        ${bayarHtml}
       </div>
     `;
     parentSessionList.appendChild(el);

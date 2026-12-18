@@ -65,10 +65,10 @@
       <div id="pwaInstallGuide" class="pwa-install-guide"></div>
     `;
 
-    // Tempatkan di awal main.container agar mengalir alami dan tidak pernah menutupi form atau bottom nav
+    // Tempatkan di bagian bawah main.container agar mengalir alami dan tidak mendorong konten utama di layar pertama
     const mainContainer = document.querySelector('main.container');
     if (mainContainer) {
-      mainContainer.insertBefore(banner, mainContainer.firstChild);
+      mainContainer.appendChild(banner);
     } else {
       document.body.appendChild(banner);
     }

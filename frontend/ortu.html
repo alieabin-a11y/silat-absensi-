@@ -16,7 +16,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="PS. RaBek">
 
-  <link rel="stylesheet" href="css/style.css?v=5.0">
+  <link rel="stylesheet" href="css/style.css?v=5.1">
 </head>
 <body>
 
@@ -116,8 +116,8 @@
 
       <!-- TAB 1: ABSENSI & KAS -->
       <div id="paneOrtuAbsensi" class="tab-pane">
-        <!-- Kartu Profil Anak (Kompak & Informatif) -->
-        <div class="child-profile-card">
+        <!-- Kartu Profil & Ringkasan Keaktifan Terpadu (Maroon Centerpiece) -->
+        <div class="child-profile-card child-hero-unified">
           <div class="child-profile-row">
             <div id="displayChildAvatar" class="child-avatar" aria-hidden="true">
               <svg viewBox="0 0 24 24"><path d="M12 2a5 5 0 1 0 5 5 5 5 0 0 0-5-5zm0 8a3 3 0 1 1 3-3 3 3 0 0 1-3 3zm9 11v-1a7 7 0 0 0-7-7h-4a7 7 0 0 0-7 7v1h2v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1z"/></svg>
@@ -129,68 +129,72 @@
               </div>
             </div>
             <button id="btnRefreshParent" type="button" class="hero-refresh-btn" title="Perbarui data terbaru" aria-label="Perbarui data terbaru">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
             </button>
+          </div>
+
+          <div id="heroAttendanceSummary" class="hero-attendance-block">
+            <div class="hero-attendance-top">
+              <div>
+                <div class="hero-attendance-eyebrow">Keaktifan Latihan Reguler</div>
+                <div id="displayPercentText" class="hero-percent-number">0%</div>
+              </div>
+              <div id="displayHadirRatio" class="hero-ratio-pill">0 dari 0 sesi</div>
+            </div>
+            <div class="hero-progress-track">
+              <div id="progressFillBar" class="hero-progress-fill" style="width: 0%;"></div>
+            </div>
+            <div id="displayScheduleNote" class="hero-schedule-note">
+              Latihan reguler rutin diadakan setiap hari Sabtu malam.
+            </div>
           </div>
         </div>
 
         <!-- Konten Utama (Jika siswa aktif) -->
         <div id="activeStudentContent">
-          <!-- Kartu Persentase Kehadiran Reguler -->
-          <div class="attendance-progress-card">
-            <div class="progress-header-row">
-              <div>
-                <div class="progress-eyebrow">Keaktifan Latihan Reguler</div>
-                <div id="displayPercentText" class="attendance-percent-number">0%</div>
-              </div>
-              <div id="displayHadirRatio" class="progress-ratio-pill">0 dari 0 sesi</div>
-            </div>
-            <div class="progress-track">
-              <div id="progressFillBar" class="progress-fill" style="width: 0%;"></div>
-            </div>
-            <div id="displayScheduleNote" class="schedule-note">
-              Latihan reguler rutin diadakan setiap hari Sabtu malam.
-            </div>
-          </div>
+          <!-- Baris Akses Cepat Prestasi (Tanpa Duplikasi Angka Hadir) -->
+          <button id="btnStatGoPrestasi" type="button" class="quick-link-row" aria-label="Buka tab prestasi anak">
+            <span class="quick-link-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="6"></circle><path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11"></path></svg>
+            </span>
+            <span class="quick-link-body">
+              <span class="quick-link-label">Prestasi Tercatat</span>
+              <span id="statTotalPrestasi" class="quick-link-value">0 Prestasi</span>
+            </span>
+            <svg class="quick-link-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>
+          </button>
 
-          <!-- Ringkasan Kehadiran & Prestasi -->
-          <div class="stat-grid">
-            <div class="stat-box">
-              <div class="stat-box-title">Latihan Reguler</div>
-              <div id="statHadirUmum" class="stat-box-value text-primary">0 Kali</div>
-            </div>
-            <button id="btnStatGoPrestasi" type="button" class="stat-box stat-box-action" aria-label="Buka tab prestasi anak">
-              <div style="min-width: 0;">
-                <div class="stat-box-title">Prestasi Tercatat</div>
-                <div id="statTotalPrestasi" class="stat-box-value text-primary">0 Prestasi</div>
-              </div>
-              <svg class="stat-action-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>
-            </button>
-          </div>
+          <!-- Pemberitahuan Kas Belum Lunas Interaktif (Ketuk untuk Filter) -->
+          <button id="parentUnpaidNotice" type="button" class="unpaid-action-banner" style="display: none;" aria-pressed="false">
+            <span class="unpaid-action-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+            </span>
+            <span class="unpaid-action-body">
+              <span class="unpaid-action-head">
+                <span class="unpaid-action-title">Informasi Kas Latihan</span>
+                <span id="parentUnpaidCta" class="unpaid-action-cta">Lihat</span>
+              </span>
+              <span id="parentUnpaidNoticeText" class="unpaid-action-desc"></span>
+            </span>
+          </button>
 
-          <!-- Pemberitahuan Kas Belum Lunas (Tanpa Nominal Uang) -->
-          <div id="parentUnpaidNotice" class="feedback-card feedback-warning" style="margin-top: 0; margin-bottom: 14px;">
-            <div class="feedback-title">Informasi Kas Latihan</div>
-            <div id="parentUnpaidNoticeText" class="feedback-desc"></div>
-          </div>
-
-          <!-- Daftar Riwayat Kehadiran Per Sesi -->
-          <div class="card">
-            <div class="attendance-history-title">
-              <h2 class="section-subhead" style="margin-bottom: 0; font-size: 0.98rem;">Riwayat Latihan &amp; Kas</h2>
-              <span id="totalRiwayatCount" class="progress-ratio-pill">0 Sesi</span>
+          <!-- Daftar Riwayat Kehadiran Per Sesi (Langsung Tampil di Layar Pertama) -->
+          <section class="history-section" aria-labelledby="riwayatHeading">
+            <div class="history-section-head">
+              <h2 id="riwayatHeading" class="history-section-title">Riwayat Latihan &amp; Kas</h2>
+              <span id="totalRiwayatCount" class="history-count-label">0 Sesi</span>
             </div>
 
-            <div id="parentFilterTabs" class="roster-segmented-control" role="tablist" aria-label="Filter riwayat latihan">
-              <button type="button" class="roster-segment-btn active" data-parent-filter="semua" role="tab" aria-selected="true">Semua</button>
-              <button type="button" class="roster-segment-btn" data-parent-filter="hadir" role="tab" aria-selected="false">Hadir</button>
-              <button type="button" class="roster-segment-btn" data-parent-filter="belum" role="tab" aria-selected="false">Belum Lunas</button>
+            <div id="parentFilterTabs" class="filter-pill-row" role="tablist" aria-label="Filter riwayat latihan">
+              <button type="button" class="filter-pill-btn active" data-parent-filter="semua" role="tab" aria-selected="true">Semua</button>
+              <button type="button" class="filter-pill-btn" data-parent-filter="hadir" role="tab" aria-selected="false">Hadir</button>
+              <button type="button" class="filter-pill-btn" data-parent-filter="belum" role="tab" aria-selected="false">Belum Lunas</button>
             </div>
 
-            <div id="parentSessionList">
-              <p class="page-section-subtitle" style="text-align: center; padding: 14px 0;">Memuat riwayat latihan ananda...</p>
+            <div id="parentSessionList" class="history-sheet">
+              <p class="history-empty-text">Memuat riwayat latihan ananda...</p>
             </div>
-          </div>
+          </section>
         </div>
       </div>
 
@@ -459,7 +463,7 @@
   </nav>
 
   <script src="js/common.js?v=2.2"></script>
-  <script src="js/ortu.js?v=3.2"></script>
-  <script src="js/pwa.js?v=2.4"></script>
+  <script src="js/ortu.js?v=3.3"></script>
+  <script src="js/pwa.js?v=2.5"></script>
 </body>
 </html>
