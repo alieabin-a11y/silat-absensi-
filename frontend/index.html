@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#5A0D10">
-  <title>PS. RaBek — Absensi Pelatih</title>
+  <title>PS. RaBek - Absensi Pelatih</title>
   
   <!-- PWA & Mobile Icons -->
   <link rel="manifest" href="manifest.json">
@@ -15,9 +16,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="PS. RaBek">
 
-  <link rel="stylesheet" href="css/style.css?v=3.9">
+  <link rel="stylesheet" href="css/style.css?v=4.0">
   <!-- html5-qrcode pinned version 2.3.8 -->
-  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
 </head>
 <body>
 
@@ -47,7 +48,7 @@
   <!-- Banner Status Koneksi Offline -->
   <div id="offlineBanner" class="offline-banner hidden" role="status" aria-live="polite">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="1" y1="1" x2="23" y2="23"></line><path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"></path><path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"></path><path d="M10.71 5.05A16 16 0 0 1 22.58 9"></path><path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"></path><path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path><line x1="12" y1="20" x2="12.01" y2="20"></line></svg>
-    <span>Koneksi internet terputus — data tidak dapat disimpan sementara</span>
+    <span>Koneksi internet terputus. Data tidak dapat disimpan sementara.</span>
   </div>
 
   <main class="container">
@@ -256,34 +257,8 @@
             </div>
           </div>
 
-          <!-- Stat Box: UMUM vs KHUSUS -->
-          <div style="margin-bottom: 16px;">
-            <div style="font-size: 0.85rem; font-weight: 700; color: var(--text); margin-bottom: 8px;">Latihan Reguler (Sabtu)</div>
-            <div class="stat-grid">
-              <div class="stat-box">
-                <div class="stat-box-title">Hadir / Sesi</div>
-                <div id="revUmumHadirSesi" class="stat-box-value" style="font-size: 0.95rem;">-</div>
-              </div>
-              <div class="stat-box">
-                <div class="stat-box-title">Diterima / Piutang</div>
-                <div id="revUmumUang" class="stat-box-value" style="font-size: 0.95rem;">-</div>
-              </div>
-            </div>
-          </div>
-
-          <div style="margin-bottom: 16px;">
-            <div style="font-size: 0.85rem; font-weight: 700; color: var(--text); margin-bottom: 8px;">Latihan Khusus TC (Sel/Kam)</div>
-            <div class="stat-grid">
-              <div class="stat-box">
-                <div class="stat-box-title">Hadir / Sesi</div>
-                <div id="revKhususHadirSesi" class="stat-box-value" style="font-size: 0.95rem;">-</div>
-              </div>
-              <div class="stat-box">
-                <div class="stat-box-title">Diterima / Piutang</div>
-                <div id="revKhususUang" class="stat-box-value" style="font-size: 0.95rem;">-</div>
-              </div>
-            </div>
-          </div>
+          <!-- Ringkasan per kategori (hanya muncul otomatis jika ada sesi Tambahan atau Ujian pada bulan terpilih) -->
+          <div id="revCategoryBreakdown" class="hidden" style="margin-bottom: 16px;"></div>
 
           <!-- Rincian Tabel Per Sesi -->
           <div style="border-top: 1px solid var(--border); padding-top: 14px;">
@@ -377,6 +352,46 @@
         </div>
       </div>
 
+      <!-- TAB 5: PRESTASI & SERTIFIKAT SISWA -->
+      <div id="panePrestasi" class="tab-pane hidden">
+        <div class="card">
+          <div class="card-header-row" style="margin-bottom: 10px;">
+            <div style="min-width: 0; flex: 1;">
+              <h2 style="font-size: 1.1rem; color: var(--primary); font-weight: 800;">Prestasi &amp; Sertifikat Siswa</h2>
+              <div id="coachPrestasiSummaryText" style="font-size: 0.8rem; color: var(--text-muted);">Memuat arsip prestasi siswa...</div>
+            </div>
+            <button id="btnRefreshPrestasi" type="button" class="btn btn-secondary btn-icon" style="width: 48px; min-height: 48px;" title="Perbarui daftar prestasi" aria-label="Perbarui daftar prestasi">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+            </button>
+          </div>
+
+          <div class="stat-grid" style="margin-bottom: 12px;">
+            <div class="stat-box">
+              <div class="stat-box-title">Menunggu Verifikasi</div>
+              <div id="coachPrestasiPendingCount" class="stat-box-value" style="color: #7C4A03;">-</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-box-title">Terverifikasi</div>
+              <div id="coachPrestasiVerifiedCount" class="stat-box-value text-success">-</div>
+            </div>
+          </div>
+
+          <div class="filter-row">
+            <input type="search" id="inputSearchPrestasi" class="form-control" placeholder="Cari nama siswa atau nama turnamen..." aria-label="Cari prestasi siswa">
+          </div>
+
+          <div class="roster-segmented-control" role="tablist" aria-label="Filter status verifikasi prestasi">
+            <button type="button" class="roster-segment-btn active" style="min-height: 48px;" data-prestasi-filter="semua" role="tab" aria-selected="true">Semua</button>
+            <button type="button" class="roster-segment-btn" style="min-height: 48px;" data-prestasi-filter="menunggu" role="tab" aria-selected="false">Menunggu</button>
+            <button type="button" class="roster-segment-btn" style="min-height: 48px;" data-prestasi-filter="terverifikasi" role="tab" aria-selected="false">Terverifikasi</button>
+          </div>
+
+          <div id="coachPrestasiList">
+            <p style="font-size: 0.85rem; color: var(--text-muted); text-align: center; padding: 12px 0;">Memuat daftar prestasi siswa...</p>
+          </div>
+        </div>
+      </div>
+
     </section>
 
     <!-- Modal Edit Sesi -->
@@ -432,18 +447,19 @@
           <div class="form-group" style="margin-bottom: 12px;">
             <label for="newSessionJenis" style="font-size: 0.85rem; font-weight: 600;">Jenis Latihan</label>
             <select id="newSessionJenis" class="form-control">
-              <option value="Umum">Latihan Reguler (Rp 15.000)</option>
-              <option value="Khusus">Latihan Khusus TC (Rp 5.000)</option>
-              <option value="Ujian">Ujian Kenaikan Tingkat (Rp 15.000)</option>
+              <option value="Umum">Latihan Reguler (Tarif standar)</option>
+              <option value="Tambahan">Latihan Tambahan (Jadwal ekstra / fleksibel)</option>
+              <option value="Ujian">Ujian Kenaikan Tingkat</option>
             </select>
           </div>
           <div class="form-group" style="margin-bottom: 12px;">
             <label for="newSessionTarif" style="font-size: 0.85rem; font-weight: 600;">Tarif Kas / Iuran (Rp)</label>
             <input type="number" id="newSessionTarif" class="form-control" value="15000" min="0" step="1000">
+            <span id="newSessionTarifHint" class="field-hint">Mengikuti tarif reguler dari pengaturan. Untuk latihan tambahan, isi 0 jika gratis atau masukkan nominal iuran.</span>
           </div>
           <div class="form-group" style="margin-bottom: 12px;">
             <label for="newSessionKeterangan" style="font-size: 0.85rem; font-weight: 600;">Keterangan Tambahan</label>
-            <input type="text" id="newSessionKeterangan" class="form-control" placeholder="Contoh: Latihan rutin persiapan tanding">
+            <input type="text" id="newSessionKeterangan" class="form-control" placeholder="Contoh: Latihan tambahan persiapan kejuaraan">
           </div>
         </div>
         <div class="modal-actions">
@@ -498,17 +514,54 @@
       </div>
     </div>
 
+    <!-- Modal Verifikasi Prestasi Siswa -->
+    <div id="verifyPrestasiModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="verifyPrestasiTitle">
+      <div class="modal-dialog modal-dialog-scroll">
+        <div class="modal-header">
+          <div class="modal-icon-svg" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="6"></circle><path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11"></path></svg>
+          </div>
+          <div style="min-width: 0;">
+            <h3 id="verifyPrestasiTitle" class="modal-title" style="margin: 0;">Verifikasi Prestasi Siswa</h3>
+            <p id="verifyPrestasiSubtitle" style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">Periksa dokumen sebelum menyetujui.</p>
+          </div>
+        </div>
+        <div class="modal-scroll-body">
+          <input type="hidden" id="verifyPrestasiId">
+          <div id="verifyPrestasiInfoBox" class="prestasi-note-box" style="margin-top: 0; margin-bottom: 14px;"></div>
+
+          <div class="form-group">
+            <label for="verifyPrestasiStatus">Status Verifikasi</label>
+            <select id="verifyPrestasiStatus" class="form-control">
+              <option value="Terverifikasi">Terverifikasi (Dokumen sesuai)</option>
+              <option value="Menunggu">Menunggu (Perlu perbaikan / belum dicek)</option>
+            </select>
+          </div>
+
+          <div class="form-group" style="margin-bottom: 8px;">
+            <label for="verifyPrestasiCatatan">Catatan Pelatih (Opsional)</label>
+            <textarea id="verifyPrestasiCatatan" class="form-control" maxlength="200" placeholder="Contoh: Selamat atas prestasinya, dokumen sudah lengkap."></textarea>
+            <span class="field-hint">Catatan ini juga terlihat oleh orang tua pada kartu prestasi anak.</span>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button id="btnSaveVerifyPrestasi" type="button" class="btn btn-primary">Simpan Verifikasi</button>
+          <button id="btnCancelVerifyPrestasi" type="button" class="btn btn-secondary">Tutup</button>
+        </div>
+      </div>
+    </div>
+
   </main>
 
-  <!-- Bottom Navigation Bar (Thumb-Zone Friendly, direct child of body for position:fixed) -->
-  <nav id="bottomNav" class="bottom-nav hidden" aria-label="Navigasi Menu Utama">
+  <!-- Bottom Navigation Bar (5 Tab: Presensi, Kas, Tunggakan, Sesi, Prestasi) -->
+  <nav id="bottomNav" class="bottom-nav nav-5 hidden" aria-label="Navigasi Menu Utama">
     <button type="button" class="bottom-nav-item active" data-tab="panePresensi" aria-label="Tab Presensi">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
       <span>Presensi</span>
     </button>
-    <button type="button" class="bottom-nav-item" data-tab="panePendapatan" aria-label="Tab Pendapatan">
+    <button type="button" class="bottom-nav-item" data-tab="panePendapatan" aria-label="Tab Kas">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line><circle cx="12" cy="15" r="2"></circle></svg>
-      <span>Pendapatan</span>
+      <span>Kas</span>
     </button>
     <button type="button" class="bottom-nav-item" data-tab="paneTunggakan" aria-label="Tab Tunggakan">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
@@ -518,10 +571,14 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
       <span>Sesi</span>
     </button>
+    <button type="button" class="bottom-nav-item" data-tab="panePrestasi" aria-label="Tab Prestasi Siswa">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="6"></circle><path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11"></path></svg>
+      <span>Prestasi</span>
+    </button>
   </nav>
 
-  <script src="js/common.js?v=1.1"></script>
-  <script src="js/app.js?v=3.7"></script>
-  <script src="js/pwa.js?v=2.2"></script>
+  <script src="js/common.js?v=2.1"></script>
+  <script src="js/app.js?v=4.1"></script>
+  <script src="js/pwa.js?v=2.3"></script>
 </body>
 </html>

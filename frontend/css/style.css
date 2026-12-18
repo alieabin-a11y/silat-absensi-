@@ -1,4 +1,4 @@
-/* style.css — PS. RaBek (Absensi Silat Putra Setia Rawa Bebek) */
+/* style.css - PS. RaBek (Absensi Silat Putra Setia Rawa Bebek) */
 /* Palet Warna Resmi: Deep Maroon & Warm Gold */
 :root {
   --primary: #7B1317;
@@ -379,9 +379,16 @@ textarea::placeholder {
   color: #fff;
 }
 
-.badge-khusus {
-  background-color: var(--accent);
-  color: #212529;
+.badge-tambahan {
+  background-color: #FFF3C4;
+  color: #4A3700;
+  border: 1px solid #D4AF37;
+}
+
+.badge-ujian {
+  background-color: #FFF3E0;
+  color: #8A2C00;
+  border: 1px solid #F0B46C;
 }
 
 .session-title {
@@ -869,10 +876,19 @@ textarea::placeholder {
   border-top: 1px solid var(--border);
   box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.08);
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   z-index: 9999;
-  padding: 0 4px env(safe-area-inset-bottom, 0px);
+  padding: 0 2px env(safe-area-inset-bottom, 0px);
   touch-action: manipulation;
+}
+
+.bottom-nav.nav-3 {
+  grid-template-columns: repeat(3, 1fr);
+  padding: 0 8px env(safe-area-inset-bottom, 0px);
+}
+
+.bottom-nav.nav-5 {
+  grid-template-columns: repeat(5, 1fr);
 }
 
 .bottom-nav.hidden {
@@ -883,22 +899,35 @@ textarea::placeholder {
   background: transparent;
   border: none;
   padding: 6px 2px;
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   font-weight: 700;
   color: var(--text-muted);
   cursor: pointer;
   text-align: center;
-  transition: all 0.2s;
+  transition: color 0.15s, background-color 0.15s;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 3px;
   min-height: 48px;
+  min-width: 0;
   text-decoration: none;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
   pointer-events: auto;
+}
+
+.bottom-nav-item span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.bottom-nav-item:hover {
+  color: var(--primary);
+  background: var(--primary-light);
 }
 
 .bottom-nav-item * {
@@ -1696,6 +1725,352 @@ textarea::placeholder {
     justify-content: space-between;
     align-items: center;
     gap: 8px;
+  }
+}
+
+/* Base pointer affordance for native interactive controls */
+a[href],
+button:not(:disabled),
+select:not(:disabled),
+label[for],
+input[type="checkbox"]:not(:disabled),
+input[type="radio"]:not(:disabled) {
+  cursor: pointer;
+}
+
+/* Form helpers & two-column responsive row */
+.form-row-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.field-hint {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-top: 5px;
+  line-height: 1.4;
+}
+
+textarea.form-control {
+  min-height: 88px;
+  resize: vertical;
+  font-family: inherit;
+  line-height: 1.45;
+}
+
+/* Modal scrollable body for longer forms (Prestasi / Verifikasi) */
+.modal-dialog-scroll {
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  padding: 20px 18px;
+}
+
+.modal-scroll-body {
+  overflow-y: auto;
+  flex: 1;
+  padding: 4px 2px 8px;
+}
+
+.modal-dialog-scroll .modal-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.modal-dialog-scroll .modal-icon-svg {
+  margin: 0;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+}
+
+.modal-dialog-scroll .modal-actions {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+/* Interactive stat card button on parent dashboard */
+.stat-box-action {
+  text-align: left;
+  width: 100%;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+.stat-box-action:hover {
+  border-color: var(--primary);
+  background: var(--primary-light);
+}
+
+.stat-box-action:active {
+  transform: scale(0.98);
+}
+
+/* Prestasi cards & document links */
+.prestasi-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px;
+  margin-bottom: 12px;
+  background: #ffffff;
+}
+
+.prestasi-card-verified {
+  border-left: 4px solid var(--success);
+}
+
+.prestasi-card-pending {
+  border-left: 4px solid #A16207;
+}
+
+.prestasi-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.prestasi-title {
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.prestasi-subtitle {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.prestasi-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 10px;
+}
+
+.badge-peringkat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  background: #FFF3C4;
+  color: #4A3700;
+  border: 1px solid #D4AF37;
+}
+
+.badge-status-verified {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  background: var(--success-bg);
+  color: #1B5E20;
+  border: 1px solid #A5D6A7;
+}
+
+.badge-status-pending {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  background: #FFF8E1;
+  color: #7C4A03;
+  border: 1px solid #F0C36D;
+}
+
+.prestasi-docs-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.doc-link-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 10px;
+  font-family: inherit;
+  border-radius: var(--radius-sm);
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-decoration: none;
+  background: var(--primary-light);
+  color: var(--primary);
+  border: 1.5px solid #E5B4B6;
+  text-align: center;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+
+.doc-link-btn:hover {
+  background: var(--primary);
+  color: #ffffff;
+  border-color: var(--primary);
+}
+
+.doc-missing-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 0.78rem;
+  font-weight: 600;
+  background: #F1F3F5;
+  color: var(--text-muted);
+  border: 1px dashed #ADB5BD;
+  text-align: center;
+}
+
+.prestasi-note-box {
+  margin-top: 10px;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  background: #F8F9FA;
+  border: 1px solid var(--border);
+  font-size: 0.82rem;
+  color: var(--text);
+}
+
+.prestasi-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.prestasi-card-actions .btn {
+  flex: 1 1 120px;
+}
+
+/* File upload picker slot inside Prestasi modal */
+.upload-slot-box {
+  border: 1.5px dashed #ADB5BD;
+  border-radius: var(--radius-sm);
+  padding: 12px;
+  background: #F8F9FA;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+.upload-slot-box.has-file {
+  border-style: solid;
+  border-color: var(--success);
+  background: #F3FAF4;
+}
+
+.upload-slot-input {
+  width: 100%;
+  font-size: 0.88rem;
+  color: var(--text);
+  margin-top: 6px;
+}
+
+.upload-slot-status {
+  margin-top: 6px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  word-break: break-word;
+}
+
+/* Biodata read-only summary & completeness bar */
+.readonly-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.readonly-item {
+  background: #F1F3F5;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 9px 11px;
+  min-width: 0;
+}
+
+.readonly-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
+.readonly-value {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text);
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+
+.empty-state-box {
+  text-align: center;
+  padding: 24px 14px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  background: #FAFAFA;
+}
+
+.empty-state-icon {
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 10px;
+  border-radius: 50%;
+  background: var(--primary-light);
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.empty-state-title {
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: var(--text);
+  margin-bottom: 6px;
+}
+
+.empty-state-desc {
+  font-size: 0.84rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+  margin-bottom: 14px;
+}
+
+@media (max-width: 420px) {
+  .form-row-2,
+  .prestasi-docs-grid,
+  .readonly-grid {
+    grid-template-columns: 1fr;
   }
 }
 

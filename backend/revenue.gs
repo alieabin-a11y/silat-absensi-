@@ -110,6 +110,12 @@ function bulkMarkPaid(body, namaPelatih) {
       return jsonResponse(true, 'ok', 'Tidak ada data absensi untuk dilunasi.', { updatedCount: 0, updatedSessions: [] });
     }
 
+    var allSesi = getAllSesi();
+    var sesiMap = {};
+    allSesi.forEach(function(sesi) {
+      sesiMap[sesi.idSesi] = sesi;
+    });
+
     // Baca kolom B..I (idSesi, idSiswa, nama, jenis, statusHadir, tarif, statusBayar, jumlahDibayar)
     var data = sheet.getRange(2, 2, lastRow, 8).getValues();
     var tglBayar = todayWIB();
@@ -118,11 +124,14 @@ function bulkMarkPaid(body, namaPelatih) {
     for (var i = 0; i < data.length; i++) {
       var rowIdSesi = String(data[i][0]).trim();
       var rowIdSiswa = String(data[i][1]).trim();
+      var rowJenis = String(data[i][3]).trim();
       var rowStatusHadir = String(data[i][4]).trim();
       var rowTarif = Number(data[i][5]) || 0;
       var rowStatusBayar = String(data[i][6]).trim();
       var rowDibayar = Number(data[i][7]) || 0;
+      var linkedSesi = sesiMap[rowIdSesi] || {};
 
+      if (isKhususJenis(rowJenis) || isKhususJenis(linkedSesi.jenis)) continue;
       if (rowIdSiswa !== idSiswa) continue;
       if (targetSesiList && targetSesiList.indexOf(rowIdSesi) === -1) continue;
 
@@ -194,30 +203,30 @@ function getRevenueMonth(body) {
     var allSesi = getAllSesi();
     var allAbsensi = getAllAbsensi();
 
-    // Saring sesi yang tanggal efektifnya jatuh pada bulan ini
+    // Saring sesi bulan ini dan abaikan arsip Latihan Khusus
     var sesiBulanIni = allSesi.filter(function(s) {
+      if (isKhususJenis(s.jenis)) return false;
       var tgl = s.tglEfektif || s.tglRencana;
       return tgl && tgl.substring(0, 7) === bulan;
     });
 
-    // Urutkan sesi berdasarkan tanggal efektif
     sesiBulanIni.sort(function(a, b) {
       var tglA = a.tglEfektif || a.tglRencana;
       var tglB = b.tglEfektif || b.tglRencana;
       return tglA.localeCompare(tglB);
     });
 
-    // Hitung per sesi
     var perSesi = [];
     var summary = {
-      umum:   { jumlahSesi: 0, totalHadir: 0, seharusnya: 0, diterima: 0, piutang: 0 },
-      khusus: { jumlahSesi: 0, totalHadir: 0, seharusnya: 0, diterima: 0, piutang: 0 },
-      total:  { jumlahSesi: 0, totalHadir: 0, seharusnya: 0, diterima: 0, piutang: 0 }
+      umum:     { jumlahSesi: 0, totalHadir: 0, seharusnya: 0, diterima: 0, piutang: 0 },
+      tambahan: { jumlahSesi: 0, totalHadir: 0, seharusnya: 0, diterima: 0, piutang: 0 },
+      ujian:    { jumlahSesi: 0, totalHadir: 0, seharusnya: 0, diterima: 0, piutang: 0 },
+      total:    { jumlahSesi: 0, totalHadir: 0, seharusnya: 0, diterima: 0, piutang: 0 }
     };
 
     sesiBulanIni.forEach(function(s) {
       var absensiSesi = allAbsensi.filter(function(a) {
-        return a.idSesi === s.idSesi;
+        return a.idSesi === s.idSesi && !isKhususJenis(a.jenis);
       });
 
       var hadirCount = 0;
@@ -236,19 +245,23 @@ function getRevenueMonth(body) {
       var isTerlaksana = s.statusSesi === 'Terlaksana';
 
       var sesiItem = {
-        idSesi:       s.idSesi,
-        tanggal:      s.tglEfektif || s.tglRencana,
-        jenis:        s.jenis,
-        statusSesi:   s.statusSesi,
-        jumlahHadir:  hadirCount,
-        seharusnya:   seharusnya,
-        diterima:     diterima,
-        piutang:      piutang
+        idSesi:      s.idSesi,
+        tanggal:     s.tglEfektif || s.tglRencana,
+        jenis:       s.jenis,
+        keterangan:  s.keterangan || '',
+        statusSesi:  s.statusSesi,
+        jumlahHadir: hadirCount,
+        seharusnya:  seharusnya,
+        diterima:    diterima,
+        piutang:     piutang
       };
       perSesi.push(sesiItem);
 
-      // Akumulasi ke summary sesuai Jenis
-      var target = (s.jenis === 'Khusus') ? summary.khusus : summary.umum;
+      var jenisLower = String(s.jenis || '').toLowerCase();
+      var target = jenisLower === 'tambahan'
+        ? summary.tambahan
+        : (jenisLower === 'ujian' ? summary.ujian : summary.umum);
+
       if (isTerlaksana) {
         target.jumlahSesi += 1;
         summary.total.jumlahSesi += 1;
@@ -305,6 +318,9 @@ function getDebtors(body) {
     var debtorsMap = {};
 
     allAbsensi.forEach(function(a) {
+      var sesiInfo = sesiMap[a.idSesi] || {};
+      if (isKhususJenis(a.jenis) || isKhususJenis(sesiInfo.jenis)) return;
+
       // Tunggakan: hadir, tarif > 0, dan jumlah dibayar < tarif
       var tarif = Number(a.tarif) || 0;
       var dibayar = Number(a.jumlahDibayar) || 0;
@@ -326,13 +342,13 @@ function getDebtors(body) {
           };
         }
 
-        var sesiInfo = sesiMap[a.idSesi] || {};
         debtorsMap[id].jumlahSesi += 1;
         debtorsMap[id].totalTunggakan += sisa;
         debtorsMap[id].sesiList.push({
           idSesi:        a.idSesi,
           tanggal:       sesiInfo.tglEfektif || sesiInfo.tglRencana || a.timestamp,
           jenis:         a.jenis,
+          keterangan:    sesiInfo.keterangan || '',
           tarif:         tarif,
           jumlahDibayar: dibayar,
           sisa:          sisa

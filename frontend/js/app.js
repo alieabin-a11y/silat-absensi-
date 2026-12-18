@@ -1,5 +1,5 @@
 /**
- * app.js — Logika Frontend Pelatih PS. RaBek (Putra Setia Rawa Bebek)
+ * app.js - Logika Frontend Pelatih PS. RaBek (Putra Setia Rawa Bebek)
  * Login Pelatih, Sesi Aktif, Scan Kamera QR, Feedback, Cari Manual, Pembayaran Lunas,
  * Izin/Sakit Manual, Hapus Kehadiran, Tutup Sesi.
  */
@@ -16,8 +16,7 @@ let appData = {
   siswa: [],
   sesi: [],
   sesiAktif: null,
-  pesertaKhusus: [],
-  tarif: { umum: 15000, khusus: 5000 },
+  tarif: { umum: 15000 },
   today: ''
 };
 
@@ -33,6 +32,11 @@ let isTorchOn = false;
 let currentRosterFilter = 'hadir'; // 'hadir' | 'belum' | 'semua'
 let cachedRevenueData = null; // Cache data pendapatan bulanan untuk Salin WA
 let cachedDebtorsData = null; // Cache data tunggakan untuk filter pencarian cepat
+let cachedPrestasiData = null; // Cache data prestasi siswa untuk filter cepat
+let currentPrestasiFilter = 'semua'; // 'semua' | 'menunggu' | 'terverifikasi'
+let currentVerifyPrestasiRevision = ''; // Revisi dokumen yang sedang diperiksa pelatih
+let prestasiLoadSeq = 0; // Mencegah respons permintaan lama menimpa data terbaru
+let verifyModalSeq = 0; // Mengikat hasil simpan verifikasi ke sesi dialog yang mengirimkannya
 let supportsBulkMarkPaid = null; // Deteksi endpoint bulkMarkPaid pada backend
 let lastModalTriggerEl = null; // Mengembalikan fokus keyboard saat modal ditutup
 
@@ -220,10 +224,7 @@ const revTotalHadir = document.getElementById('revTotalHadir');
 const revTotalSesi = document.getElementById('revTotalSesi');
 const revTotalDiterima = document.getElementById('revTotalDiterima');
 const revTotalPiutang = document.getElementById('revTotalPiutang');
-const revUmumHadirSesi = document.getElementById('revUmumHadirSesi');
-const revUmumUang = document.getElementById('revUmumUang');
-const revKhususHadirSesi = document.getElementById('revKhususHadirSesi');
-const revKhususUang = document.getElementById('revKhususUang');
+const revCategoryBreakdown = document.getElementById('revCategoryBreakdown');
 const tableRevenuePerSesiBody = document.getElementById('tableRevenuePerSesiBody');
 
 const btnRefreshDebtors = document.getElementById('btnRefreshDebtors');
@@ -258,6 +259,23 @@ const sessionPickerModal = document.getElementById('sessionPickerModal');
 const sessionPickerList = document.getElementById('sessionPickerList');
 const btnPickerClose = document.getElementById('btnPickerClose');
 const btnPickerCreateSession = document.getElementById('btnPickerCreateSession');
+
+const btnRefreshPrestasi = document.getElementById('btnRefreshPrestasi');
+const inputSearchPrestasi = document.getElementById('inputSearchPrestasi');
+const coachPrestasiSummaryText = document.getElementById('coachPrestasiSummaryText');
+const coachPrestasiPendingCount = document.getElementById('coachPrestasiPendingCount');
+const coachPrestasiVerifiedCount = document.getElementById('coachPrestasiVerifiedCount');
+const coachPrestasiList = document.getElementById('coachPrestasiList');
+const prestasiFilterBtns = document.querySelectorAll('[data-prestasi-filter]');
+
+const verifyPrestasiModal = document.getElementById('verifyPrestasiModal');
+const verifyPrestasiId = document.getElementById('verifyPrestasiId');
+const verifyPrestasiSubtitle = document.getElementById('verifyPrestasiSubtitle');
+const verifyPrestasiInfoBox = document.getElementById('verifyPrestasiInfoBox');
+const verifyPrestasiStatus = document.getElementById('verifyPrestasiStatus');
+const verifyPrestasiCatatan = document.getElementById('verifyPrestasiCatatan');
+const btnSaveVerifyPrestasi = document.getElementById('btnSaveVerifyPrestasi');
+const btnCancelVerifyPrestasi = document.getElementById('btnCancelVerifyPrestasi');
 
 // Inisialisasi Aplikasi
 
@@ -324,6 +342,26 @@ document.addEventListener('DOMContentLoaded', () => {
       openCreateSessionModal();
     });
   }
+  if (btnRefreshPrestasi) btnRefreshPrestasi.addEventListener('click', () => loadCoachPrestasi());
+  if (inputSearchPrestasi) inputSearchPrestasi.addEventListener('input', () => renderCoachPrestasi());
+  prestasiFilterBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      currentPrestasiFilter = btn.dataset.prestasiFilter || 'semua';
+      prestasiFilterBtns.forEach(b => {
+        const isSelected = b === btn;
+        b.classList.toggle('active', isSelected);
+        b.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+      });
+      renderCoachPrestasi();
+    });
+  });
+  if (btnSaveVerifyPrestasi) btnSaveVerifyPrestasi.addEventListener('click', handleSaveVerifyPrestasi);
+  if (btnCancelVerifyPrestasi) btnCancelVerifyPrestasi.addEventListener('click', closeVerifyPrestasiModal);
+  if (verifyPrestasiModal) {
+    verifyPrestasiModal.addEventListener('click', (e) => {
+      if (e.target === verifyPrestasiModal) closeVerifyPrestasiModal();
+    });
+  }
   if (sessionPickerModal) {
     sessionPickerModal.addEventListener('click', (e) => {
       if (e.target === sessionPickerModal) closeSessionPickerModal();
@@ -353,6 +391,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (e.key !== 'Escape') return;
     if (sessionPickerModal && !sessionPickerModal.classList.contains('hidden')) {
       closeSessionPickerModal();
+    } else if (verifyPrestasiModal && !verifyPrestasiModal.classList.contains('hidden')) {
+      closeVerifyPrestasiModal();
     } else if (sessionModal && !sessionModal.classList.contains('hidden')) {
       closeSessionEditModal();
     } else if (createSessionModal && !createSessionModal.classList.contains('hidden')) {
@@ -529,8 +569,7 @@ async function initDashboard() {
 
     appData.siswa = res.data.siswa || [];
     appData.sesi = res.data.sesi || [];
-    appData.pesertaKhusus = res.data.pesertaKhusus || [];
-    appData.tarif = res.data.tarif || { umum: 15000, khusus: 5000 };
+    appData.tarif = res.data.tarif || { umum: 15000 };
     appData.today = res.data.today || '';
 
     // Tentukan sesi aktif: default sesi hari ini, atau sesi terjadwal pertama
@@ -541,7 +580,7 @@ async function initDashboard() {
     startCamera();
 
     const initialHash = (window.location && window.location.hash) ? window.location.hash.replace('#', '') : '';
-    if (['panePendapatan', 'paneTunggakan', 'paneKelolaSesi'].includes(initialHash)) {
+    if (['panePendapatan', 'paneTunggakan', 'paneKelolaSesi', 'panePrestasi'].includes(initialHash)) {
       switchTab(initialHash);
     }
 
@@ -570,12 +609,12 @@ function renderSessionInfo() {
   }
 
   const s = appData.sesiAktif;
-  const isKhusus = s.jenis === 'Khusus';
+  const badgeInfo = getSessionBadgeInfo(s.jenis);
   const isClosed = s.statusSesi === 'Terlaksana';
-  const tarif = s.tarif || (isKhusus ? appData.tarif.khusus : appData.tarif.umum);
+  const tarif = (s.tarif !== undefined && s.tarif !== null) ? Number(s.tarif) : (appData.tarif.umum || 15000);
 
-  sessionBadge.textContent = s.jenis;
-  sessionBadge.className = 'session-badge ' + (isKhusus ? 'badge-khusus' : 'badge-umum');
+  sessionBadge.textContent = badgeInfo.label;
+  sessionBadge.className = 'session-badge ' + badgeInfo.cls;
   sessionTarif.textContent = 'Rp' + tarif.toLocaleString('id-ID');
 
   sessionTitle.textContent = formatNamaLatihan(s.jenis, s.keterangan);
@@ -700,9 +739,8 @@ function renderSessionPicker() {
   function createPickerCardHtml(s, isTodayGroup) {
     const tgl = s.tglEfektif || s.tglRencana;
     const isCurrentActive = s.idSesi === activeId;
-    const isKhusus = s.jenis === 'Khusus';
-    const tarif = s.tarif || (isKhusus ? appData.tarif.khusus : appData.tarif.umum);
-    const badgeCls = isKhusus ? 'badge-khusus' : 'badge-umum';
+    const badgeInfo = getSessionBadgeInfo(s.jenis);
+    const tarif = (s.tarif !== undefined && s.tarif !== null) ? Number(s.tarif) : (appData.tarif.umum || 15000);
     const cardCls = `session-picker-card ${isTodayGroup ? 'is-today' : ''} ${isCurrentActive ? 'active' : ''}`;
     const statusText = s.statusSesi === 'Terlaksana' ? 'Sudah Terlaksana (Terkunci)' : (s.statusSesi === 'Batal' ? 'Batal' : 'Terjadwal');
     const namaSesi = formatNamaLatihan(s.jenis, s.keterangan);
@@ -715,7 +753,7 @@ function renderSessionPicker() {
           </div>
           <div class="session-picker-date">
             <span style="display:inline-flex; align-items:center; gap:4px;">${calSvg}${escapeHtml(formatTanggalIndo(tgl))}</span>
-            <span class="session-badge ${badgeCls}" style="font-size: 0.7rem; padding: 2px 7px;">${escapeHtml(s.jenis)}</span>
+            <span class="session-badge ${badgeInfo.cls}" style="font-size: 0.7rem; padding: 2px 7px;">${escapeHtml(badgeInfo.label)}</span>
             <span style="font-size: 0.72rem; color: var(--text-muted);">${escapeHtml(s.idSesi)}</span>
           </div>
           <div class="session-picker-meta">
@@ -803,6 +841,10 @@ function handleSessionChange(e) {
 
 async function startCamera() {
   if (isScannerRunning) return;
+  if (typeof Html5Qrcode === 'undefined') {
+    showFeedback('warning', 'Scanner Belum Siap', 'Library kamera QR sedang dimuat atau koneksi terputus. Coba muat ulang halaman atau gunakan pencarian manual.');
+    return;
+  }
 
   btnToggleCamera.textContent = 'Memulai Kamera...';
 
@@ -1201,37 +1243,7 @@ async function handleScanResult(res, idSiswa) {
     return;
   }
 
-  // 4. Bukan Peserta Turnamen Khusus (Butuh Konfirmasi)
-  if (res.code === 'not_khusus_participant') {
-    playChime('duplicate');
-    vibrate([100, 50, 100]);
-
-    openScanModal(
-      'warning',
-      'Bukan Peserta Khusus',
-      `${res.data.nama || idSiswa}`,
-      'Siswa ini tidak terdaftar dalam daftar Turnamen Khusus.',
-      `<span class="badge-unpaid">Perlu Konfirmasi</span>`,
-      [
-        {
-          text: 'Tetap Catat Kehadiran',
-          class: 'btn-primary',
-          onClick: () => {
-            closeScanModal();
-            processScan(idSiswa, true);
-          }
-        },
-        {
-          text: 'Batal (Lanjut Scan)',
-          class: 'btn-secondary',
-          onClick: () => resumeScanner()
-        }
-      ]
-    );
-    return;
-  }
-
-  // 5. Sesi sudah selesai & dikunci
+  // 4. Sesi sudah selesai & dikunci
   if (res.code === 'session_closed') {
     playChime('duplicate');
     vibrate([150, 50, 150]);
@@ -1471,18 +1483,14 @@ function createAttendedRow(item) {
   return el;
 }
 
-function createUnattendedRow(student, isKhususSession, pesertaKhususSet) {
+function createUnattendedRow(student) {
   const el = document.createElement('div');
   el.className = 'roster-item unattended';
-  const isKhususMember = isKhususSession && pesertaKhususSet.has(student.idSiswa);
-  const khususPill = isKhususMember
-    ? ' <span style="font-size:0.7rem; background:var(--accent-light); color:#7B5E00; border:1px solid var(--accent); padding:1px 6px; border-radius:8px; font-weight:700;">Khusus</span>'
-    : '';
   const panggilanText = student.panggilan ? ` (${escapeHtml(student.panggilan)})` : '';
 
   el.innerHTML = `
     <div style="flex: 1; min-width: 0; padding-right: 8px;">
-      <div class="attendance-name">${escapeHtml(student.nama)}${panggilanText}${khususPill}</div>
+      <div class="attendance-name">${escapeHtml(student.nama)}${panggilanText}</div>
       <div class="attendance-time">${escapeHtml(student.idSiswa)} • ${escapeHtml(student.tingkatan || '-')}</div>
     </div>
     <div class="roster-quick-actions">
@@ -1525,19 +1533,10 @@ async function quickMarkStudentPresent(student, btnEl) {
 function renderAttendanceList() {
   const activeStudents = (appData.siswa || []).filter(s => (s.status || '').toLowerCase() === 'aktif');
   const attendedMap = new Map(sessionAttendanceList.map(item => [item.idSiswa, item]));
-  const isKhususSession = Boolean(appData.sesiAktif && appData.sesiAktif.jenis === 'Khusus');
-  const pesertaKhususSet = new Set(appData.pesertaKhusus || []);
 
-  // Siswa aktif yang belum tercatat pada sesi ini
-  const belumList = activeStudents.filter(s => !attendedMap.has(s.idSiswa));
-  belumList.sort((a, b) => {
-    if (isKhususSession) {
-      const aKhusus = pesertaKhususSet.has(a.idSiswa) ? 0 : 1;
-      const bKhusus = pesertaKhususSet.has(b.idSiswa) ? 0 : 1;
-      if (aKhusus !== bKhusus) return aKhusus - bKhusus;
-    }
-    return (a.nama || '').localeCompare(b.nama || '', 'id');
-  });
+  const belumList = activeStudents
+    .filter(s => !attendedMap.has(s.idSiswa))
+    .sort((a, b) => (a.nama || '').localeCompare(b.nama || '', 'id'));
 
   // Gabungkan siswa aktif + siswa nonaktif yang tetap hadir (jika ada) untuk tab Semua
   const allStudentsMap = new Map();
@@ -1582,7 +1581,7 @@ function renderAttendanceList() {
       return;
     }
     belumList.forEach(student => {
-      attendanceList.appendChild(createUnattendedRow(student, isKhususSession, pesertaKhususSet));
+      attendanceList.appendChild(createUnattendedRow(student));
     });
     return;
   }
@@ -1597,7 +1596,7 @@ function renderAttendanceList() {
     if (attendedRecord) {
       attendanceList.appendChild(createAttendedRow(attendedRecord));
     } else {
-      attendanceList.appendChild(createUnattendedRow(student, isKhususSession, pesertaKhususSet));
+      attendanceList.appendChild(createUnattendedRow(student));
     }
   });
 }
@@ -1802,6 +1801,8 @@ function switchTab(tabId) {
     loadDebtors();
   } else if (tabId === 'paneKelolaSesi') {
     renderSessionsManage();
+  } else if (tabId === 'panePrestasi') {
+    loadCoachPrestasi();
   }
 }
 
@@ -1864,25 +1865,35 @@ async function copyRevenueReportWA() {
   const bulanLabel = formatBulanIndo(cachedRevenueData.bulan);
   const sesiLines = perSesi.map(s => {
     const tglIndo = formatTanggalIndo(s.tanggal);
-    const namaSesi = formatNamaLatihan(s.jenis);
-    return `• ${namaSesi} (${tglIndo}): ${s.jumlahHadir} siswa | Masuk: Rp${s.diterima.toLocaleString('id-ID')}${s.piutang > 0 ? ` | Belum: Rp${s.piutang.toLocaleString('id-ID')}` : ''}`;
+    const namaSesi = formatNamaLatihan(s.jenis, s.keterangan);
+    return `- ${namaSesi} (${tglIndo}): ${s.jumlahHadir} siswa | Masuk: Rp${s.diterima.toLocaleString('id-ID')}${s.piutang > 0 ? ` | Belum: Rp${s.piutang.toLocaleString('id-ID')}` : ''}`;
   }).join('\n');
 
   const lines = [
-    '🥋 *LAPORAN REKAP KAS LATIHAN SILAT PUTRA SETIA*',
-    '📍 Cabang Rawa Bebek',
-    `🗓️ Periode: *${bulanLabel}*`,
-    '────────────────────────',
-    `👥 Total Siswa Hadir: *${r.total.totalHadir} siswa*`,
-    `🥋 Total Sesi Terlaksana: *${r.total.jumlahSesi} sesi latihan*`,
+    '*LAPORAN REKAP KAS LATIHAN SILAT PUTRA SETIA*',
+    'Cabang Rawa Bebek',
+    `Periode: *${bulanLabel}*`,
+    '------------------------',
+    `Total Siswa Hadir: *${r.total.totalHadir} siswa*`,
+    `Total Sesi Terlaksana: *${r.total.jumlahSesi} sesi latihan*`,
     '',
-    `💰 *Kas Masuk (Lunas): Rp${r.total.diterima.toLocaleString('id-ID')}*`,
-    `⏳ Iuran Belum Lunas: Rp${r.total.piutang.toLocaleString('id-ID')}`,
-    '────────────────────────',
-    '*Rincian Per Kategori:*',
-    `• Latihan Reguler (Sabtu): ${r.umum.totalHadir} hadir (${r.umum.jumlahSesi} sesi) — Rp${r.umum.diterima.toLocaleString('id-ID')}`,
-    `• Latihan Khusus TC (Sel/Kam): ${r.khusus.totalHadir} hadir (${r.khusus.jumlahSesi} sesi) — Rp${r.khusus.diterima.toLocaleString('id-ID')}`
+    `*Kas Masuk (Lunas): Rp${r.total.diterima.toLocaleString('id-ID')}*`,
+    `Iuran Belum Lunas: Rp${r.total.piutang.toLocaleString('id-ID')}`
   ];
+
+  const hasTambahan = r.tambahan && (r.tambahan.jumlahSesi > 0 || r.tambahan.totalHadir > 0 || r.tambahan.diterima > 0 || r.tambahan.piutang > 0);
+  const hasUjian = r.ujian && (r.ujian.jumlahSesi > 0 || r.ujian.totalHadir > 0 || r.ujian.diterima > 0 || r.ujian.piutang > 0);
+
+  if (hasTambahan || hasUjian) {
+    lines.push('------------------------', '*Rincian Per Kategori:*');
+    lines.push(`- Latihan Reguler: ${r.umum.totalHadir} hadir (${r.umum.jumlahSesi} sesi), Rp${r.umum.diterima.toLocaleString('id-ID')}`);
+    if (hasTambahan) {
+      lines.push(`- Latihan Tambahan: ${r.tambahan.totalHadir} hadir (${r.tambahan.jumlahSesi} sesi), Rp${r.tambahan.diterima.toLocaleString('id-ID')}`);
+    }
+    if (hasUjian) {
+      lines.push(`- Ujian Kenaikan Tingkat: ${r.ujian.totalHadir} hadir (${r.ujian.jumlahSesi} sesi), Rp${r.ujian.diterima.toLocaleString('id-ID')}`);
+    }
+  }
 
   if (sesiLines) {
     lines.push('', '*Rincian Sesi Latihan:*', sesiLines);
@@ -1918,11 +1929,38 @@ function renderRevenueData(data, month) {
   revTotalDiterima.textContent = `Rp${r.total.diterima.toLocaleString('id-ID')}`;
   revTotalPiutang.textContent = `Rp${r.total.piutang.toLocaleString('id-ID')}`;
 
-  revUmumHadirSesi.textContent = `${r.umum.totalHadir} Hadir / ${r.umum.jumlahSesi} Sesi`;
-  revUmumUang.textContent = `Rp${r.umum.diterima.toLocaleString('id-ID')} / Rp${r.umum.piutang.toLocaleString('id-ID')}`;
+  // Tampilkan breakdown kategori hanya jika pada bulan terpilih ada sesi Tambahan atau Ujian.
+  if (revCategoryBreakdown) {
+    const activeCategories = [];
+    const hasTambahan = r.tambahan && (r.tambahan.jumlahSesi > 0 || r.tambahan.totalHadir > 0 || r.tambahan.diterima > 0 || r.tambahan.piutang > 0);
+    const hasUjian = r.ujian && (r.ujian.jumlahSesi > 0 || r.ujian.totalHadir > 0 || r.ujian.diterima > 0 || r.ujian.piutang > 0);
 
-  revKhususHadirSesi.textContent = `${r.khusus.totalHadir} Hadir / ${r.khusus.jumlahSesi} Sesi`;
-  revKhususUang.textContent = `Rp${r.khusus.diterima.toLocaleString('id-ID')} / Rp${r.khusus.piutang.toLocaleString('id-ID')}`;
+    if (hasTambahan || hasUjian) {
+      activeCategories.push({ label: 'Latihan Reguler', data: r.umum });
+      if (hasTambahan) activeCategories.push({ label: 'Latihan Tambahan', data: r.tambahan });
+      if (hasUjian) activeCategories.push({ label: 'Ujian Kenaikan Tingkat', data: r.ujian });
+
+      revCategoryBreakdown.innerHTML = activeCategories.map(cat => `
+        <div style="margin-bottom: 12px;">
+          <div style="font-size: 0.85rem; font-weight: 700; color: var(--text); margin-bottom: 6px;">${escapeHtml(cat.label)}</div>
+          <div class="stat-grid" style="margin-bottom: 0;">
+            <div class="stat-box">
+              <div class="stat-box-title">Hadir / Sesi</div>
+              <div class="stat-box-value" style="font-size: 0.95rem;">${cat.data.totalHadir} Hadir / ${cat.data.jumlahSesi} Sesi</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-box-title">Diterima / Piutang</div>
+              <div class="stat-box-value" style="font-size: 0.95rem;">Rp${cat.data.diterima.toLocaleString('id-ID')} / Rp${cat.data.piutang.toLocaleString('id-ID')}</div>
+            </div>
+          </div>
+        </div>
+      `).join('');
+      revCategoryBreakdown.classList.remove('hidden');
+    } else {
+      revCategoryBreakdown.innerHTML = '';
+      revCategoryBreakdown.classList.add('hidden');
+    }
+  }
 
   // Tabel per sesi
   if (!data.perSesi || data.perSesi.length === 0) {
@@ -1933,11 +1971,11 @@ function renderRevenueData(data, month) {
   tableRevenuePerSesiBody.innerHTML = '';
   data.perSesi.forEach(s => {
     const tr = document.createElement('tr');
-    const badgeColor = s.jenis === 'Khusus' ? 'color: #785B00;' : 'color: var(--primary);';
-    const statusLabel = s.statusSesi === 'Terlaksana' ? '✓' : s.statusSesi === 'Batal' ? '✕' : '';
-    const labelJenis = s.jenis === 'Khusus' ? 'Khusus TC' : (s.jenis === 'Ujian' ? 'Ujian' : 'Reguler');
+    const badgeInfo = getSessionBadgeInfo(s.jenis);
+    const badgeColor = s.jenis === 'Tambahan' ? 'color: #4A3700;' : (s.jenis === 'Ujian' ? 'color: #8A2C00;' : 'color: var(--primary);');
+    const statusLabel = s.statusSesi === 'Terlaksana' ? 'Selesai' : s.statusSesi === 'Batal' ? 'Batal' : '';
     tr.innerHTML = `
-      <td><strong style="${badgeColor}">${escapeHtml(labelJenis)}</strong> <span style="font-size: 0.72rem; color: var(--text-muted);">${statusLabel}</span></td>
+      <td><strong style="${badgeColor}">${escapeHtml(badgeInfo.label)}</strong> ${statusLabel ? `<span style="font-size: 0.72rem; color: var(--text-muted);">(${statusLabel})</span>` : ''}</td>
       <td>${escapeHtml(formatTanggalPendekIndo(s.tanggal))}</td>
       <td><strong>${s.jumlahHadir}</strong></td>
       <td class="text-success" style="font-weight: 600;">Rp${s.diterima.toLocaleString('id-ID')}</td>
@@ -2349,7 +2387,7 @@ function openCreateSessionModal() {
   if (newSessionDate) newSessionDate.value = `${yyyy}-${mm}-${dd}`;
   if (newSessionJenis) newSessionJenis.value = 'Umum';
   if (newSessionTarif) newSessionTarif.value = (appData.tarif && appData.tarif.umum) || 15000;
-  if (newSessionKeterangan) newSessionKeterangan.value = 'Latihan Rutin Umum';
+  if (newSessionKeterangan) newSessionKeterangan.value = 'Latihan Reguler';
   if (createSessionModal) {
     createSessionModal.classList.remove('hidden');
     if (typeof focusFirstInModal === 'function') focusFirstInModal(createSessionModal);
@@ -2364,15 +2402,15 @@ function closeCreateSessionModal() {
 
 function handleNewSessionJenisChange() {
   const jenis = newSessionJenis.value;
-  if (jenis === 'Khusus') {
-    newSessionTarif.value = (appData.tarif && appData.tarif.khusus) || 5000;
-    newSessionKeterangan.value = 'Latihan Khusus';
+  if (jenis === 'Tambahan') {
+    newSessionTarif.value = 0;
+    newSessionKeterangan.value = 'Latihan Tambahan';
   } else if (jenis === 'Ujian') {
     newSessionTarif.value = (appData.tarif && appData.tarif.umum) || 15000;
     newSessionKeterangan.value = 'Ujian Kenaikan Tingkat';
   } else {
     newSessionTarif.value = (appData.tarif && appData.tarif.umum) || 15000;
-    newSessionKeterangan.value = 'Latihan Rutin Umum';
+    newSessionKeterangan.value = 'Latihan Reguler';
   }
 }
 
@@ -2430,6 +2468,249 @@ async function handleSaveNewSession() {
   } finally {
     btnSaveNewSession.disabled = false;
     btnSaveNewSession.textContent = 'Jadwalkan Sekarang';
+  }
+}
+
+// Tab 5: Prestasi & Sertifikat Siswa
+
+async function loadCoachPrestasi() {
+  if (!coachPrestasiList) return;
+  const reqSeq = ++prestasiLoadSeq;
+  cachedPrestasiData = null;
+  if (btnRefreshPrestasi) btnRefreshPrestasi.disabled = true;
+  coachPrestasiSummaryText.textContent = 'Memuat arsip prestasi siswa...';
+  coachPrestasiList.innerHTML = typeof renderSkeletonRows === 'function'
+    ? renderSkeletonRows(3)
+    : '<p style="font-size: 0.85rem; color: var(--text-muted); text-align: center; padding: 12px 0;">Memuat daftar prestasi...</p>';
+
+  try {
+    const res = await apiRequest('listPrestasi');
+    if (reqSeq !== prestasiLoadSeq) return;
+    if (res.ok && res.data) {
+      cachedPrestasiData = res.data;
+      renderCoachPrestasi();
+    } else {
+      coachPrestasiSummaryText.textContent = 'Gagal memuat prestasi.';
+      coachPrestasiList.innerHTML = `
+        <div class="empty-state-box">
+          <div class="empty-state-title">Gagal memuat data prestasi</div>
+          <div class="empty-state-desc">${escapeHtml(res.message || 'Terjadi kendala saat mengambil data dari server.')}</div>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnRetryCoachPrestasi">Coba Muat Ulang</button>
+        </div>
+      `;
+      const retryBtn = document.getElementById('btnRetryCoachPrestasi');
+      if (retryBtn) retryBtn.addEventListener('click', () => loadCoachPrestasi());
+    }
+  } catch (err) {
+    if (reqSeq !== prestasiLoadSeq) return;
+    coachPrestasiSummaryText.textContent = 'Koneksi gagal.';
+    coachPrestasiList.innerHTML = `
+      <div class="empty-state-box">
+        <div class="empty-state-title">Koneksi ke server terputus</div>
+        <div class="empty-state-desc">Periksa jaringan internet Anda lalu muat ulang daftar prestasi.</div>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnRetryCoachPrestasi">Coba Muat Ulang</button>
+      </div>
+    `;
+    const retryBtn = document.getElementById('btnRetryCoachPrestasi');
+    if (retryBtn) retryBtn.addEventListener('click', () => loadCoachPrestasi());
+  } finally {
+    if (reqSeq === prestasiLoadSeq && btnRefreshPrestasi) btnRefreshPrestasi.disabled = false;
+  }
+}
+
+function renderCoachPrestasi() {
+  if (!coachPrestasiList || !cachedPrestasiData) return;
+
+  const items = cachedPrestasiData.items || [];
+  const menunggu = cachedPrestasiData.menunggu || 0;
+  const terverifikasi = cachedPrestasiData.terverifikasi || 0;
+
+  if (coachPrestasiPendingCount) coachPrestasiPendingCount.textContent = `${menunggu}`;
+  if (coachPrestasiVerifiedCount) coachPrestasiVerifiedCount.textContent = `${terverifikasi}`;
+  if (coachPrestasiSummaryText) {
+    coachPrestasiSummaryText.textContent = `${items.length} prestasi tercatat dari seluruh siswa`;
+  }
+
+  if (items.length === 0) {
+    coachPrestasiList.innerHTML = `
+      <div class="empty-state-box">
+        <div class="empty-state-icon" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="6"></circle><path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11"></path></svg>
+        </div>
+        <div class="empty-state-title">Belum ada prestasi yang diunggah</div>
+        <div class="empty-state-desc">Orang tua dapat mengunggah Sertifikat dan Surat Keterangan Prestasi melalui Portal Wali Murid.</div>
+      </div>
+    `;
+    return;
+  }
+
+  const query = inputSearchPrestasi ? inputSearchPrestasi.value.trim().toLowerCase() : '';
+  const filtered = items.filter(item => {
+    if (currentPrestasiFilter === 'menunggu' && item.statusVerifikasi === 'Terverifikasi') return false;
+    if (currentPrestasiFilter === 'terverifikasi' && item.statusVerifikasi !== 'Terverifikasi') return false;
+    if (query) {
+      const hay = `${item.namaSiswa} ${item.panggilan} ${item.idSiswa} ${item.namaTurnamen} ${item.peringkat} ${item.kategori}`.toLowerCase();
+      if (!hay.includes(query)) return false;
+    }
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    coachPrestasiList.innerHTML = `
+      <div class="empty-state-box">
+        <div class="empty-state-title">Tidak ada prestasi yang cocok</div>
+        <div class="empty-state-desc">Ubah kata kunci pencarian atau pilih filter status lainnya.</div>
+      </div>
+    `;
+    return;
+  }
+
+  const docSvg = '<svg class="inline-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>';
+  const checkSvg = '<svg class="inline-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+  const clockSvg = '<svg class="inline-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>';
+
+  coachPrestasiList.innerHTML = '';
+  filtered.forEach(item => {
+    const isVerified = item.statusVerifikasi === 'Terverifikasi';
+    const card = document.createElement('div');
+    card.className = `prestasi-card ${isVerified ? 'prestasi-card-verified' : 'prestasi-card-pending'}`;
+
+    const studentMetaParts = [item.idSiswa];
+    if (item.tingkatan) studentMetaParts.push(`Tingkat ${item.tingkatan}`);
+    if (item.sekolah) studentMetaParts.push(item.sekolah);
+
+    const sertifikatHtml = item.hasSertifikat
+      ? `<button type="button" class="doc-link-btn btn-view-doc" data-doc-type="sertifikat">${docSvg}<span>Lihat Sertifikat</span></button>`
+      : `<span class="doc-missing-slot">Sertifikat belum diunggah</span>`;
+
+    const skHtml = item.hasSkPrestasi
+      ? `<button type="button" class="doc-link-btn btn-view-doc" data-doc-type="skPrestasi">${docSvg}<span>Lihat Surat Keterangan</span></button>`
+      : `<span class="doc-missing-slot">Surat Keterangan belum diunggah</span>`;
+
+    card.innerHTML = `
+      <div class="prestasi-card-top">
+        <div style="min-width: 0; flex: 1;">
+          <div class="prestasi-title">${escapeHtml(item.namaSiswa)}${item.panggilan ? ` (${escapeHtml(item.panggilan)})` : ''}</div>
+          <div class="prestasi-subtitle">${escapeHtml(studentMetaParts.join(' • '))}</div>
+        </div>
+        <span class="${isVerified ? 'badge-status-verified' : 'badge-status-pending'}">
+          ${isVerified ? checkSvg : clockSvg}
+          <span>${isVerified ? 'Terverifikasi' : 'Menunggu'}</span>
+        </span>
+      </div>
+
+      <div style="font-weight: 800; font-size: 0.94rem; color: var(--primary); margin-top: 4px;">${escapeHtml(item.namaTurnamen)}</div>
+      <div class="prestasi-badges">
+        <span class="badge-peringkat">${escapeHtml(item.peringkat)}</span>
+        ${item.kategori ? `<span class="badge-absent" style="padding: 4px 9px; border-radius: 8px; font-size: 0.76rem; font-weight: 700;">${escapeHtml(item.kategori)}</span>` : ''}
+        ${item.tanggalTurnamen ? `<span style="font-size: 0.78rem; color: var(--text-muted); align-self: center;">${escapeHtml(formatTanggalIndo(item.tanggalTurnamen))}</span>` : ''}
+      </div>
+
+      <div class="prestasi-docs-grid">
+        ${sertifikatHtml}
+        ${skHtml}
+      </div>
+
+      ${item.catatanPelatih ? `<div class="prestasi-note-box"><strong>Catatan Pelatih:</strong> ${escapeHtml(item.catatanPelatih)}</div>` : ''}
+
+      <div class="prestasi-card-actions">
+        <button type="button" class="btn ${isVerified ? 'btn-secondary' : 'btn-primary'} btn-sm btn-open-verify">
+          ${isVerified ? 'Ubah Status / Catatan' : 'Verifikasi Prestasi'}
+        </button>
+      </div>
+    `;
+
+    card.querySelectorAll('.btn-view-doc').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const docType = btn.dataset.docType;
+        openPrestasiDocViewer({
+          title: docType === 'sertifikat' ? 'Sertifikat Kejuaraan' : 'Surat Keterangan Prestasi',
+          subtitle: `${item.namaSiswa} • ${item.namaTurnamen}`,
+          fetcher: () => apiRequest('coachGetPrestasiFile', { idPrestasi: item.idPrestasi, docType })
+        });
+      });
+    });
+
+    card.querySelector('.btn-open-verify').addEventListener('click', () => {
+      openVerifyPrestasiModal(item);
+    });
+    coachPrestasiList.appendChild(card);
+  });
+}
+
+function openVerifyPrestasiModal(item) {
+  if (!verifyPrestasiModal || !item) return;
+  verifyModalSeq++;
+  lastModalTriggerEl = document.activeElement;
+  verifyPrestasiId.value = item.idPrestasi;
+  currentVerifyPrestasiRevision = item.revision || '';
+  verifyPrestasiSubtitle.textContent = `${item.namaSiswa} (${item.idSiswa})`;
+  verifyPrestasiStatus.value = 'Terverifikasi';
+  verifyPrestasiCatatan.value = item.catatanPelatih || '';
+
+  const docsInfo = [];
+  if (item.hasSertifikat) docsInfo.push('Sertifikat tersedia');
+  if (item.hasSkPrestasi) docsInfo.push('Surat Keterangan tersedia');
+
+  verifyPrestasiInfoBox.innerHTML = `
+    <div style="font-weight: 800; color: var(--primary); margin-bottom: 4px;">${escapeHtml(item.namaTurnamen)}</div>
+    <div style="font-size: 0.82rem; color: var(--text);">${escapeHtml(item.peringkat)}${item.kategori ? ` • ${escapeHtml(item.kategori)}` : ''}</div>
+    <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 2px;">${escapeHtml(formatTanggalIndo(item.tanggalTurnamen))} • ${escapeHtml(docsInfo.join(', ') || 'Belum ada dokumen')}</div>
+  `;
+
+  verifyPrestasiModal.classList.remove('hidden');
+  if (typeof focusFirstInModal === 'function') focusFirstInModal(verifyPrestasiModal);
+}
+
+function closeVerifyPrestasiModal() {
+  if (!verifyPrestasiModal) return;
+  verifyModalSeq++;
+  verifyPrestasiModal.classList.add('hidden');
+  if (typeof restoreModalFocus === 'function') restoreModalFocus(lastModalTriggerEl);
+  lastModalTriggerEl = null;
+}
+
+async function handleSaveVerifyPrestasi() {
+  const idPrestasi = verifyPrestasiId.value;
+  const statusVerifikasi = verifyPrestasiStatus.value;
+  const catatanPelatih = verifyPrestasiCatatan.value.trim();
+  const submittedRevision = currentVerifyPrestasiRevision;
+  const sessionToken = verifyModalSeq;
+
+  if (!idPrestasi) return;
+
+  btnSaveVerifyPrestasi.disabled = true;
+  btnSaveVerifyPrestasi.textContent = 'Menyimpan...';
+
+  try {
+    const res = await apiRequest('verifyPrestasi', {
+      idPrestasi: idPrestasi,
+      expectedRevision: submittedRevision,
+      statusVerifikasi: statusVerifikasi,
+      catatanPelatih: catatanPelatih
+    });
+    if (res.ok) {
+      playChime('success');
+      vibrate([80]);
+      if (sessionToken === verifyModalSeq) closeVerifyPrestasiModal();
+      showScanToast('success', 'Verifikasi Disimpan', `Status prestasi diubah menjadi ${statusVerifikasi}.`);
+      await loadCoachPrestasi();
+    } else {
+      if (res.code === 'conflict') {
+        if (sessionToken === verifyModalSeq) closeVerifyPrestasiModal();
+        showScanToast('warning', 'Data Berubah', res.message || 'Dokumen baru saja diperbarui orang tua. Memuat ulang daftar...');
+        await loadCoachPrestasi();
+      } else {
+        showScanToast('error', 'Gagal Menyimpan', res.message || 'Gagal memperbarui status prestasi.');
+      }
+    }
+  } catch (err) {
+    showScanToast('error', 'Koneksi Terputus', 'Periksa koneksi internet Anda lalu coba simpan kembali.');
+  } finally {
+    if (sessionToken === verifyModalSeq) {
+      btnSaveVerifyPrestasi.disabled = false;
+      btnSaveVerifyPrestasi.textContent = 'Simpan Verifikasi';
+    }
   }
 }
 

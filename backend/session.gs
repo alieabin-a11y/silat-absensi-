@@ -91,28 +91,30 @@ function createSessions(body, namaPelatih) {
     tanggal = String(tanggal).trim();
 
     var jenis = body.jenis ? String(body.jenis).trim() : 'Umum';
-    var validJenis = ['Umum', 'Khusus', 'Ujian'];
+    var validJenis = ['Umum', 'Tambahan', 'Ujian'];
     if (validJenis.indexOf(jenis) === -1) {
       return jsonResponse(false, 'invalid_input', 'Jenis sesi harus: ' + validJenis.join(', '), null);
     }
 
-    var tarif = 5000;
+    var tarifDefault = getTarif().umum;
+    var tarif = tarifDefault;
     if (body.tarif !== undefined && body.tarif !== null && String(body.tarif).trim() !== '') {
       tarif = Number(body.tarif);
       if (isNaN(tarif) || tarif < 0) {
         return jsonResponse(false, 'invalid_input', 'Tarif harus berupa angka positif.', null);
       }
-    } else {
-      if (jenis === 'Khusus') tarif = 10000;
-      else if (jenis === 'Ujian') tarif = 15000;
-      else tarif = 5000;
+    } else if (jenis === 'Tambahan') {
+      tarif = 0;
     }
 
-    var keterangan = body.keterangan ? String(body.keterangan).trim() : ('Latihan ' + jenis);
+    var defaultKet = jenis === 'Tambahan'
+      ? 'Latihan Tambahan'
+      : (jenis === 'Ujian' ? 'Ujian Kenaikan Tingkat' : 'Latihan Reguler');
+    var keterangan = body.keterangan ? sanitizeText(body.keterangan, 120) : defaultKet;
 
-    // Generate ID Sesi unik: SESI-YYYY-MM-DD-U / SESI-YYYY-MM-DD-K / SESI-YYYY-MM-DD-UJ
+    // Format ID Sesi: SESI-YYYY-MM-DD-U / SESI-YYYY-MM-DD-T / SESI-YYYY-MM-DD-UJ
     var suffix = 'U';
-    if (jenis === 'Khusus') suffix = 'K';
+    if (jenis === 'Tambahan') suffix = 'T';
     else if (jenis === 'Ujian') suffix = 'UJ';
 
     var baseId = 'SESI-' + tanggal + '-' + suffix;

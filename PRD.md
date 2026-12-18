@@ -350,3 +350,119 @@ Catatan untuk Claude Code: Spreadsheet ID boleh dituliskan di konfigurasi backen
 Tempel ini saat sesi pertama di folder repo (setelah menaruh `PRD.md`):
 
 > Baca `PRD.md` sampai selesai. Kita kerjakan bertahap sesuai milestone di bagian 10, mulai dari M0. Sebelum menulis kode, ringkas rencanamu untuk M0 dalam beberapa baris dan tanyakan hal yang masih ambigu. Jangan lanjut ke milestone berikutnya sebelum kriteria selesai milestone saat ini terpenuhi dan aku konfirmasi. Jangan pernah menulis passcode, token, atau PIN ke dalam kode atau repo. Jangan ubah nama sheet atau urutan kolom tanpa memberitahuku.
+
+---
+
+## 15. Pembaruan v2 — Hapus Latihan Khusus (Sesi Tambahan Fleksibel), Prestasi Siswa & Biodata Anak
+
+### 15.1 Tujuan & Pengguna Target
+1. **Menyederhanakan aplikasi & backend pasca turnamen:** Menghapus seluruh fitur, tampilan, dan beban baca sheet `Peserta_Khusus` / `Latihan Khusus`, sekaligus menyediakan mekanisme **Latihan Tambahan fleksibel** yang siap dipakai sewaktu-waktu di masa depan tanpa perlu mengubah kode lagi.
+2. **Arsip prestasi & dokumen turnamen (Orang Tua & Pelatih):** Orang tua dapat mengunggah **Sertifikat** dan **Surat Keterangan Prestasi** (foto/PDF) per turnamen, dan pelatih dapat memantau serta memverifikasi prestasi seluruh siswa dari dashboard.
+3. **Kelengkapan biodata anak (Orang Tua):** Orang tua dapat melihat profil keanggotaan anak dan melengkapi/memperbarui biodata dasar & sekolah secara mandiri tanpa mengganggu data sensitif atau kolom kontrol pelatih.
+
+### 15.2 Ruang Lingkup (Scope)
+
+**In-Scope (v2):**
+- **Penghapusan Latihan Khusus + Sesi Tambahan Fleksibel:**
+  - Hapus total referensi `Peserta_Khusus`, validasi `not_khusus_participant`, `Pengaturan!B3`, dan kartu/tampilan `Latihan Khusus TC` di backend maupun frontend (Pelatih & Ortu).
+  - Abaikan/saring data historis berjenis `Khusus` dari tampilan aplikasi Pelatih dan Portal Wali Murid (tanpa mengubah urutan kolom sheet `Sesi`/`Absensi` agar rumus spreadsheet tetap aman).
+  - Jenis sesi di modal **Jadwalkan Latihan Baru** menjadi:
+    - `Umum` → **Latihan Reguler** (tarif default membaca `Pengaturan!B2`, misal Rp15.000).
+    - `Tambahan` → **Latihan Tambahan** (insidental untuk persiapan turnamen/agenda ekstra di masa depan; tarif diisi langsung saat buat sesi, tidak memerlukan whitelist `Peserta_Khusus`).
+    - `Ujian` → **Ujian Kenaikan Tingkat** (opsional tetap tersedia untuk ujian sabuk).
+  - **Tampilan kondisional (Zero-Bloat UI):** Ringkasan kategori `Latihan Tambahan` / `Ujian` di Tab Kas, Salin Rekap WA, dan riwayat Portal Ortu **hanya muncul otomatis** ketika memang ada sesi jenis tersebut; jika hanya ada Latihan Reguler, tampilan tetap bersih tanpa angka `0`.
+  - Persentase kehadiran di Portal Wali Murid dihitung khusus dari sesi **Latihan Reguler** agar adil bagi semua siswa.
+- **Fitur Prestasi Siswa (Sertifikat & Surat Keterangan Prestasi):**
+  - Model **1 Prestasi = 1 Turnamen** dengan 2 slot dokumen opsional (minimal 1 file saat membuat): **Sertifikat** dan **Surat Keterangan Prestasi** (format JPG, PNG, WebP, atau PDF).
+  - Kompresi otomatis gambar di browser HP orang tua (maks lebar 1600px, JPEG kualitas 82%) sebelum dikirim; batas ukuran PDF maks 4 MB.
+  - Penyimpanan file otomatis di Google Drive pemilik: folder `Prestasi PS. RaBek / <ID_Siswa - Nama>/` (root folder ID dicache di Script Properties `PRESTASI_FOLDER_ID`).
+  - Portal Wali Murid dapat menambah prestasi, melengkapi/mengganti file (misal upload Sertifikat dulu, menyusul Surat Keterangan), melihat dokumen, dan menghapus entri yang belum diverifikasi.
+  - Dashboard Pelatih mendapat **Tab Prestasi** untuk memantau seluruh prestasi siswa, menyaring status (`Semua` / `Menunggu` / `Terverifikasi`), mencari nama siswa/turnamen, membuka kedua file dokumen, serta menandai `Terverifikasi` beserta catatan singkat.
+- **Fitur Biodata Anak (Portal Wali Murid):**
+  - Orang tua dapat melihat seluruh profil anak dan mengedit field: `Nama` (koreksi ejaan), `Panggilan`, `No_HP_Wali`, `Jenis_Kelamin`, `Tempat_Lahir`, `Tanggal_Lahir`, `Alamat`, `Sekolah`, dan `Kelas`.
+  - Field **dikunci (read-only)** bagi orang tua: `ID_Siswa`, `Tingkatan/Sabuk`, `Tgl_Gabung`, dan `Status`. `PIN_Ortu` tetap rahasia dan tidak pernah dikirim ke klien.
+- **Perapian Spreadsheet (`formatSpreadsheet.gs`):**
+  - Menambahkan formatting untuk kolom biodata baru pada sheet `Siswa` (kolom `I–O`) dan sheet baru `Prestasi` (kolom `A–N`), serta menghapus pemformatan aktif `Peserta_Khusus` dan memperbarui label `Pengaturan` & dropdown `Sesi`.
+
+**Non-Goals (Tidak Dibuat di v2):**
+- Pengumpulan NIK / NISN atau data identitas kependudukan sensitif.
+- Pengubahan PIN mandiri oleh orang tua atau autentikasi OAuth orang tua.
+- Upload banyak foto galeri non-dokumen (dibatasi 2 slot per prestasi: Sertifikat & Surat Keterangan Prestasi).
+- Pengubahan nama/urutan kolom `A–H` sheet `Siswa`, `Sesi`, `Absensi`, atau penulisan ke sheet rumus (`Rekap_Pendapatan`, `Ringkasan`, `Rekap_Siswa`).
+
+### 15.3 Tech Stack & Penyimpanan
+- **Frontend:** HTML + CSS + JS murni (GitHub Pages), PWA (`sw.js` cache bump), mobile-first (min 360px, touch target ≥ 48px).
+- **Backend:** Google Apps Script (`clasp push`) + `DriveApp` untuk penyimpanan dokumen prestasi di Google Drive pemilik. *(Memerlukan 1x re-authorization izin Google Drive di Apps Script Editor saat deploy v2.)*
+- **Database:** Google Sheets master yang sama (`1aLPEHwNJGRKLZpnupKEgxm-3inlTfTqjP58BYHYtCLc`).
+
+### 15.4 Kontrak Data Sheet (Pembaruan v2)
+
+**1. Sheet `Siswa` (Kolom `A–H` TETAP; Tambahan Kolom `I–O`):**
+| Kol | Header | Akses Ortu | Keterangan |
+|---|---|---|---|
+| A–H | *(tetap seperti v1)* | A,D,G,H Read-Only; B,C,E Editable; F Rahasia | Urutan kolom tidak diubah demi keamanan rumus |
+| I | `Jenis_Kelamin` | Editable | `Laki-laki` / `Perempuan` |
+| J | `Tempat_Lahir` | Editable | Teks (maks 80 karakter) |
+| K | `Tanggal_Lahir` | Editable | Format `YYYY-MM-DD` |
+| L | `Alamat` | Editable | Teks alamat lengkap (maks 250 karakter) |
+| M | `Sekolah` | Editable | Nama sekolah (maks 100 karakter) |
+| N | `Kelas` | Editable | Contoh: `Kelas 5 SD` (maks 40 karakter) |
+| O | `Updated_At` | Auto (Server) | Timestamp WIB terakhir diperbarui |
+
+**2. Sheet Baru `Prestasi` (otomatis dibuat jika belum ada):**
+| Kol | Header | Keterangan |
+|---|---|---|
+| A | `ID_Prestasi` | Unik, contoh `PR-20261218-001` |
+| B | `Timestamp` | Waktu unggah (WIB) |
+| C | `ID_Siswa` | Referensi siswa (`S001`) |
+| D | `Nama_Siswa` | Snapshot nama siswa |
+| E | `Nama_Turnamen` | Nama kejuaraan/turnamen |
+| F | `Peringkat` | `Juara 1` / `Juara 2` / `Juara 3` / `Juara Harapan` / `Peserta` |
+| G | `Kategori` | Kelas tanding / seni (opsional) |
+| H | `Tanggal_Turnamen` | Format `YYYY-MM-DD` |
+| I | `Link_Sertifikat` | URL view Google Drive (boleh kosong jika belum diunggah) |
+| J | `FileID_Sertifikat` | File ID Google Drive (untuk replace/cleanup file lama) |
+| K | `Link_SK_Prestasi` | URL view Google Drive Surat Keterangan Prestasi |
+| L | `FileID_SK_Prestasi` | File ID Google Drive |
+| M | `Status_Verifikasi` | `Menunggu` / `Terverifikasi` |
+| N | `Catatan_Pelatih` | Catatan verifikasi pelatih (opsional) |
+
+### 15.5 Kontrak API (Pembaruan v2)
+- **Diubah:**
+  - `bootstrap` (pelatih): tidak lagi mengembalikan `pesertaKhusus` dan `tarif.khusus`; menyaring sesi `Khusus` lama.
+  - `scan` (pelatih): hapus blok validasi `not_khusus_participant`.
+  - `createSessions` (pelatih): `jenis` valid menjadi `['Umum', 'Tambahan', 'Ujian']`, tarif default `Umum` mengambil `getTarif().umum`.
+  - `revenueMonth` & `debtors` (pelatih): menyaring baris historis `Khusus`, mengelompokkan ringkasan dinamis (Reguler + Tambahan/Ujian hanya bila ada di bulan berjalan).
+  - `parentView` (orang tua): hapus statistik Khusus & saring sesi `Khusus`; kembalikan biodata lengkap (tanpa PIN & tanpa field uang) + daftar `prestasi` anak.
+- **Baru:**
+  - `parentUpdateBiodata` (orang tua: `idSiswa`, `pin`, field editable): validasi server, `LockService`, `escapeFormula`, `invalidateCacheSiswa()`.
+  - `parentSavePrestasi` (orang tua: `idSiswa`, `pin`, `idPrestasi?`, metadata turnamen, `sertifikatFile?`, `skPrestasiFile?`): tambah prestasi baru atau lengkapi/ganti dokumen pada prestasi existing milik anak sendiri; simpan ke Drive & sheet `Prestasi`.
+  - `parentDeletePrestasi` (orang tua: `idSiswa`, `pin`, `idPrestasi`): hapus prestasi milik anak sendiri (selama status masih `Menunggu`) beserta cleanup file di Drive (trash).
+  - `parentGetPrestasiFile` (orang tua: `idSiswa`, `pin`, `idPrestasi`, `docType`): ambil file Sertifikat / SK Prestasi privat dari Google Drive secara terautentikasi untuk pratinjau & unduh di aplikasi.
+  - `listPrestasi` (pelatih: `token`): daftar seluruh prestasi siswa untuk Tab Prestasi.
+  - `verifyPrestasi` (pelatih: `token`, `idPrestasi`, `expectedRevision`, `statusVerifikasi`, `catatanPelatih?`): ubah status verifikasi (`Terverifikasi` / `Menunggu`) dan simpan catatan dengan cek revisi.
+  - `coachGetPrestasiFile` (pelatih: `token`, `idPrestasi`, `docType`): ambil file Sertifikat / SK Prestasi privat dari Google Drive secara terautentikasi.
+
+### 15.6 Alur UI & Navigasi
+- **Portal Wali Murid (`frontend/ortu.html`):**
+  - Bottom Navigation **3 Tab**: `Absensi` (keaktifan reguler, badge jumlah prestasi, riwayat latihan & status kas tanpa nominal uang), `Prestasi` (kartu prestasi, tombol `+ Tambah Prestasi`, lengkapi/lihat Sertifikat & SK Prestasi), `Biodata` (info keanggotaan read-only + form edit biodata anak dengan indikator kelengkapan).
+- **Dashboard Pelatih (`frontend/index.html`):**
+  - Bottom Navigation **5 Tab**: `Presensi`, `Kas`, `Tunggakan`, `Sesi`, `Prestasi`.
+  - Modal buat jadwal: `Latihan Reguler`, `Latihan Tambahan`, `Ujian Kenaikan Tingkat`.
+
+### 15.7 Active Skills for This Project
+Skill berikut dikunci untuk proyek ini dan diterapkan sesuai tahap kerja:
+- **UI/UX Pro Max** — Desain sistem, ergonomi form biodata, navigasi tab mobile, dan konsistensi komponen.
+- **UX Writing** — Microcopy tombol, form upload, validasi, status verifikasi, dan empty state ramah orang tua.
+- **Anti-Slop** — Filter kualitas UI, aksesibilitas (kontras, fokus, keyboard), responsivitas mobile (360px+), dan kebersihan komentar kode.
+- **Spreadsheet Table Formatter** — Pembaruan formatting visual sheet `Siswa` (kolom baru), sheet `Prestasi`, `Sesi`, dan `Pengaturan` pada `formatSpreadsheet.gs`.
+- **CodeRabbit** — Review kode lokal otomatis (CLI) pada akhir implementasi untuk keamanan, validasi, dan pencegahan kode mati.
+
+### 15.8 Definition of Done & Rencana Verifikasi
+1. Tidak ada lagi kode mati, pembacaan sheet `Peserta_Khusus`, atau tampilan `Latihan Khusus` di backend maupun frontend.
+2. Pembuatan sesi `Latihan Reguler` dan `Latihan Tambahan` berjalan mulus, dan ringkasan `Tambahan` hanya tampil bila ada datanya.
+3. Orang tua dapat mengunggah Sertifikat & Surat Keterangan Prestasi (gambar terkompresi/PDF), melengkapi slot dokumen kedua kemudian hari, dan melihat kembali file yang diunggah; pelatih dapat memantau dan memverifikasi dari Tab Prestasi.
+4. Orang tua dapat melihat profil dan memperbarui biodata anak (kolom `I–O` `Siswa`), sementara kolom kontrol pelatih (`ID_Siswa`, `Tingkatan`, `Tgl_Gabung`, `Status`) tetap terkunci di server.
+5. Keamanan & privasi terjaga: respons portal orang tua **nol field uang & nol PIN**, seluruh aksi tulis memakai `LockService` dan `escapeFormula`.
+6. Tampilan mobile (≥ 360px), kontras, fokus modal, dan `sw.js` terverifikasi; review CodeRabbit CLI lulus tanpa isu `critical`/`major`.
+

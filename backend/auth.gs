@@ -69,11 +69,9 @@ function coachLogin(body) {
     return jsonResponse(false, 'server_error', 'Konfigurasi server belum lengkap. Hubungi administrator.', null);
   }
 
-  // Bandingkan passcode (constant-time tidak tersedia di GAS, tapi input sudah dibatasi)
-  if (passcode !== storedPasscode) {
+  if (!constantTimeEqual(passcode, storedPasscode)) {
     cache.put(coachCacheKey, String(attempts + 1), COACH_LOCKOUT_SECONDS);
     logInfo('coachLogin gagal: passcode salah untuk nama=' + namaPelatih.substring(0, 20));
-    // Pesan seragam (jangan beri tahu apakah passcode atau nama yang salah)
     return jsonResponse(false, 'unauthorized', 'Passcode salah. Coba lagi.', null);
   }
 
@@ -195,9 +193,9 @@ function verifyParent(idSiswa, pin) {
     return { ok: false, code: 'unauthorized', message: 'ID atau PIN salah.' };
   }
 
-  // Bandingkan PIN sebagai string (kolom F sudah diformat sebagai teks di sheet)
-  // JANGAN log PIN
-  if (String(siswa.pin) !== String(pin)) {
+  // Bandingkan PIN sebagai string dengan perbandingan waktu konstan; jangan log PIN.
+  var storedPin = String(siswa.pin || '').trim();
+  if (!isValidPin(storedPin) || !constantTimeEqual(storedPin, String(pin))) {
     cache.put(cacheKey, String(attempts + 1), PARENT_LOCKOUT_SECONDS);
     return { ok: false, code: 'unauthorized', message: 'ID atau PIN salah.' };
   }

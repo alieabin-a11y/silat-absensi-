@@ -11,17 +11,11 @@
 
 /**
  * Aksi: bootstrap
- * Mengambil data awal untuk dashboard pelatih:
- * - Daftar siswa (tanpa PIN untuk privasi)
- * - Daftar semua sesi
- * - Sesi aktif hari ini (jika ada)
- * - Daftar ID siswa peserta khusus
- * - Tarif dari Pengaturan
+ * Mengambil data awal dashboard pelatih tanpa PIN siswa dan tanpa sesi arsip Khusus.
  */
 function getBootstrap(body, namaPelatih) {
   try {
     var allSiswa = getAllSiswa();
-    // JANGAN kirim PIN ke frontend (privasi)
     var siswaList = allSiswa.map(function(s) {
       return {
         idSiswa:   s.idSiswa,
@@ -32,19 +26,19 @@ function getBootstrap(body, namaPelatih) {
       };
     });
 
-    var allSesi = getAllSesi();
+    var allSesi = getAllSesi().filter(function(s) {
+      return !isKhususJenis(s.jenis);
+    });
     var sesiAktif = getSesiAktifHariIni();
-    var pesertaKhusus = getPesertaKhusus();
     var tarif = getTarif();
 
     return jsonResponse(true, 'ok', 'Bootstrap berhasil.', {
-      namaPelatih:   namaPelatih,
-      siswa:         siswaList,
-      sesi:          allSesi,
-      sesiAktif:     sesiAktif,
-      pesertaKhusus: pesertaKhusus,
-      tarif:         tarif,
-      today:         todayWIB()
+      namaPelatih: namaPelatih,
+      siswa:       siswaList,
+      sesi:        allSesi,
+      sesiAktif:   sesiAktif,
+      tarif:       tarif,
+      today:       todayWIB()
     });
   } catch (err) {
     logError('getBootstrap error: ' + err.message);
@@ -65,9 +59,8 @@ function getBootstrap(body, namaPelatih) {
  * 2. Sesi ada dan statusnya bukan Batal. Jika Batal -> session_cancelled.
  * 3. Siswa ada di sheet Siswa. Jika tidak -> unknown_student.
  * 4. Status siswa Aktif. Jika Nonaktif && !confirm -> inactive.
- * 5. Jika sesi Khusus dan siswa bukan di Peserta_Khusus && !confirm -> not_khusus_participant.
- * 6. LockService: cek duplikat pasangan (idSesi, idSiswa). Jika sudah ada -> duplicate (tampilkan jam pertama).
- * 7. Tulis 1 baris ke Absensi: Hadir, Tarif sesi, Belum, Jumlah_Dibayar = 0.
+ * 5. LockService: cek duplikat pasangan (idSesi, idSiswa). Jika sudah ada -> duplicate (tampilkan jam pertama).
+ * 6. Tulis 1 baris ke Absensi: Hadir, Tarif sesi, Belum, Jumlah_Dibayar = 0.
  */
 function handleScan(body, namaPelatih) {
   var idSesi   = body.idSesi;
@@ -89,8 +82,8 @@ function handleScan(body, namaPelatih) {
 
   // 2. Cek Sesi
   var sesi = getSesiById(idSesi);
-  if (!sesi) {
-    return jsonResponse(false, 'not_found', 'Sesi tidak ditemukan.', null);
+  if (!sesi || isKhususJenis(sesi.jenis)) {
+    return jsonResponse(false, 'not_found', 'Sesi tidak ditemukan atau sudah dinonaktifkan.', null);
   }
   if (sesi.statusSesi === 'Batal') {
     return jsonResponse(false, 'session_cancelled', 'Sesi ini telah dibatalkan.', {
@@ -123,21 +116,7 @@ function handleScan(body, namaPelatih) {
     });
   }
 
-  // 5. Cek Peserta Khusus jika sesi berjenis Khusus
-  if (sesi.jenis === 'Khusus') {
-    var pesertaKhusus = getPesertaKhusus();
-    var isKhusus = pesertaKhusus.indexOf(idSiswa) !== -1;
-    if (!isKhusus && !confirm) {
-      return jsonResponse(false, 'not_khusus_participant', 'Bukan peserta turnamen khusus. Tetap catat kehadiran?', {
-        idSiswa:   siswa.idSiswa,
-        nama:      siswa.nama,
-        panggilan: siswa.panggilan,
-        jenisSesi: sesi.jenis
-      });
-    }
-  }
-
-  // 6 & 7. Penulisan ke sheet dengan LockService (mencegah double record saat scan bersamaan)
+  // Penulisan ke sheet dengan LockService mencegah baris ganda saat scan bersamaan
   var lock = LockService.getScriptLock();
   var hasLock = false;
 
@@ -236,8 +215,8 @@ function setAttendance(body, namaPelatih) {
 
   // Cek sesi ada dan belum dikunci/dibatalkan
   var sesi = getSesiById(idSesi);
-  if (!sesi) {
-    return jsonResponse(false, 'not_found', 'Sesi tidak ditemukan.', null);
+  if (!sesi || isKhususJenis(sesi.jenis)) {
+    return jsonResponse(false, 'not_found', 'Sesi tidak ditemukan atau sudah dinonaktifkan.', null);
   }
   if (sesi.statusSesi === 'Batal') {
     return jsonResponse(false, 'session_cancelled', 'Sesi ini telah dibatalkan.', {

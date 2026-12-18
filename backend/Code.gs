@@ -34,11 +34,19 @@ function doPost(e) {
       case 'coachLogin':
         return handleCoachLogin(body);
 
-      // ── Aksi orang tua ──
+      // Aksi orang tua (verifikasi ID_Siswa + PIN di modul masing-masing)
       case 'parentView':
         return handleParentView(body);
+      case 'parentUpdateBiodata':
+        return parentUpdateBiodata(body);
+      case 'parentSavePrestasi':
+        return parentSavePrestasi(body);
+      case 'parentDeletePrestasi':
+        return parentDeletePrestasi(body);
+      case 'parentGetPrestasiFile':
+        return parentGetPrestasiFile(body);
 
-      // ── Aksi pelatih (butuh token) ──
+      // Aksi pelatih (butuh token)
       case 'bootstrap':
       case 'scan':
       case 'setAttendance':
@@ -51,6 +59,9 @@ function doPost(e) {
       case 'createSessions':
       case 'revenueMonth':
       case 'debtors':
+      case 'listPrestasi':
+      case 'verifyPrestasi':
+      case 'coachGetPrestasiFile':
         return handleCoachAction(action, body);
 
       default:
@@ -69,7 +80,7 @@ function doPost(e) {
 function doGet(e) {
   return jsonResponse(true, 'ok', 'Absensi Silat API aktif.', {
     app: 'Absensi Putra Setia Rawa Bebek',
-    version: '1.0.0'
+    version: '2.0.0'
   });
 }
 
@@ -107,6 +118,9 @@ function handleCoachAction(action, body) {
     case 'createSessions':  return createSessions(body, tokenCheck.namaPelatih);
     case 'revenueMonth':    return getRevenueMonth(body);
     case 'debtors':         return getDebtors(body);
+    case 'listPrestasi':         return listPrestasi(body);
+    case 'verifyPrestasi':       return verifyPrestasi(body, tokenCheck.namaPelatih);
+    case 'coachGetPrestasiFile': return coachGetPrestasiFile(body);
     default:
       return jsonResponse(false, 'invalid_input', 'Action tidak dikenal.', null);
   }
@@ -193,7 +207,7 @@ function testReadSiswa() {
  * 3. Bootstrap data awal (siswa, sesi, tarif)
  * 4. Scan: format ID salah -> unknown_student
  * 5. Scan: siswa tidak ada -> unknown_student
- * 6. Scan: sesi Khusus dengan siswa bukan peserta khusus -> not_khusus_participant
+ * 6. Bootstrap tidak lagi menyertakan pesertaKhusus
  * 7. Scan: siswa valid -> ok (baris baru tercatat)
  * 8. Scan: scan ulang siswa yang sama -> duplicate (tidak ada baris baru)
  * 9. Cleanup baris uji di sheet Absensi
@@ -256,13 +270,10 @@ function testM1Comprehensive() {
 
   // Cari sesi Umum yang tidak batal
   var sesiUmum = null;
-  var sesiKhusus = null;
   for (var s = 0; s < allSesi.length; s++) {
     if (allSesi[s].jenis === 'Umum' && allSesi[s].statusSesi !== 'Batal' && !sesiUmum) {
       sesiUmum = allSesi[s];
-    }
-    if (allSesi[s].jenis === 'Khusus' && allSesi[s].statusSesi !== 'Batal' && !sesiKhusus) {
-      sesiKhusus = allSesi[s];
+      break;
     }
   }
 
@@ -276,23 +287,8 @@ function testM1Comprehensive() {
   var resScanUnknown = parseRes(handleCoachAction('scan', { token: token, idSesi: testSesiId, idSiswa: 'S999' }));
   assert('5. Scan ID tidak terdaftar (S999) ditolak', resScanUnknown.ok === false && resScanUnknown.code === 'unknown_student', resScanUnknown.message);
 
-  // 6. Test Scan Siswa Bukan Peserta Khusus (jika ada sesi khusus)
-  if (sesiKhusus) {
-    var pesertaKhusus = resBootstrap.data.pesertaKhusus;
-    // Cari siswa yang bukan peserta khusus
-    var bukanPesertaKhususId = null;
-    for (var k = 0; k < resBootstrap.data.siswa.length; k++) {
-      var candidateId = resBootstrap.data.siswa[k].idSiswa;
-      if (pesertaKhusus.indexOf(candidateId) === -1) {
-        bukanPesertaKhususId = candidateId;
-        break;
-      }
-    }
-    if (bukanPesertaKhususId) {
-      var resScanKhususWarn = parseRes(handleCoachAction('scan', { token: token, idSesi: sesiKhusus.idSesi, idSiswa: bukanPesertaKhususId, confirm: false }));
-      assert('6. Scan siswa non-khusus di sesi Khusus beri peringatan', resScanKhususWarn.ok === false && resScanKhususWarn.code === 'not_khusus_participant', resScanKhususWarn.message);
-    }
-  }
+  // 6. Pastikan pesertaKhusus sudah dihapus dari payload bootstrap
+  assert('6. Bootstrap tidak lagi menyertakan pesertaKhusus', resBootstrap.data.pesertaKhusus === undefined, 'pesertaKhusus removed');
 
   // 7. Test Scan Siswa Valid (S001)
   var testSiswaId = 'S001';
@@ -366,10 +362,10 @@ function testM4Revenue() {
 
   var calc = res.data.ringkasan;
 
-  // 2. Baca data sheet Ringkasan baris 6, 7, 8 (Umum, Khusus, TOTAL)
+  // 2. Baca data sheet Ringkasan baris 6 (Umum)
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   var sheet = ss.getSheetByName('Ringkasan');
-  var raw = sheet.getRange(6, 1, 3, 6).getValues();
+  var raw = sheet.getRange(6, 1, 1, 6).getValues();
 
   var sheetUmum = {
     jumlahSesi: Number(raw[0][1]) || 0,
@@ -379,42 +375,13 @@ function testM4Revenue() {
     piutang:    Number(raw[0][5]) || 0
   };
 
-  var sheetKhusus = {
-    jumlahSesi: Number(raw[1][1]) || 0,
-    totalHadir: Number(raw[1][2]) || 0,
-    seharusnya: Number(raw[1][3]) || 0,
-    diterima:   Number(raw[1][4]) || 0,
-    piutang:    Number(raw[1][5]) || 0
-  };
-
-  var sheetTotal = {
-    jumlahSesi: Number(raw[2][1]) || 0,
-    totalHadir: Number(raw[2][2]) || 0,
-    seharusnya: Number(raw[2][3]) || 0,
-    diterima:   Number(raw[2][4]) || 0,
-    piutang:    Number(raw[2][5]) || 0
-  };
-
-  // 3. Bandingkan Umum
+  // 3. Bandingkan Umum & pastikan kategori Khusus tidak lagi dikembalikan API
   assert('2. Umum: Jumlah Sesi cocok', calc.umum.jumlahSesi === sheetUmum.jumlahSesi, calc.umum.jumlahSesi + ' vs ' + sheetUmum.jumlahSesi);
   assert('3. Umum: Total Hadir cocok', calc.umum.totalHadir === sheetUmum.totalHadir, calc.umum.totalHadir + ' vs ' + sheetUmum.totalHadir);
   assert('4. Umum: Seharusnya cocok',  calc.umum.seharusnya === sheetUmum.seharusnya, calc.umum.seharusnya + ' vs ' + sheetUmum.seharusnya);
   assert('5. Umum: Diterima cocok',    calc.umum.diterima === sheetUmum.diterima, calc.umum.diterima + ' vs ' + sheetUmum.diterima);
   assert('6. Umum: Piutang cocok',     calc.umum.piutang === sheetUmum.piutang, calc.umum.piutang + ' vs ' + sheetUmum.piutang);
-
-  // 4. Bandingkan Khusus
-  assert('7. Khusus: Jumlah Sesi cocok', calc.khusus.jumlahSesi === sheetKhusus.jumlahSesi, calc.khusus.jumlahSesi + ' vs ' + sheetKhusus.jumlahSesi);
-  assert('8. Khusus: Total Hadir cocok', calc.khusus.totalHadir === sheetKhusus.totalHadir, calc.khusus.totalHadir + ' vs ' + sheetKhusus.totalHadir);
-  assert('9. Khusus: Seharusnya cocok',  calc.khusus.seharusnya === sheetKhusus.seharusnya, calc.khusus.seharusnya + ' vs ' + sheetKhusus.seharusnya);
-  assert('10. Khusus: Diterima cocok',   calc.khusus.diterima === sheetKhusus.diterima, calc.khusus.diterima + ' vs ' + sheetKhusus.diterima);
-  assert('11. Khusus: Piutang cocok',    calc.khusus.piutang === sheetKhusus.piutang, calc.khusus.piutang + ' vs ' + sheetKhusus.piutang);
-
-  // 5. Bandingkan TOTAL
-  assert('12. TOTAL: Jumlah Sesi cocok', calc.total.jumlahSesi === sheetTotal.jumlahSesi, calc.total.jumlahSesi + ' vs ' + sheetTotal.jumlahSesi);
-  assert('13. TOTAL: Total Hadir cocok', calc.total.totalHadir === sheetTotal.totalHadir, calc.total.totalHadir + ' vs ' + sheetTotal.totalHadir);
-  assert('14. TOTAL: Seharusnya cocok',  calc.total.seharusnya === sheetTotal.seharusnya, calc.total.seharusnya + ' vs ' + sheetTotal.seharusnya);
-  assert('15. TOTAL: Diterima cocok',    calc.total.diterima === sheetTotal.diterima, calc.total.diterima + ' vs ' + sheetTotal.diterima);
-  assert('16. TOTAL: Piutang cocok',     calc.total.piutang === sheetTotal.piutang, calc.total.piutang + ' vs ' + sheetTotal.piutang);
+  assert('7. Ringkasan bebas field khusus', calc.khusus === undefined, 'khusus removed');
 
   // 6. Uji debtors
   var resDebtors = JSON.parse(getDebtors({}).getContent());
@@ -483,10 +450,13 @@ function testM5Parent() {
   var resBenar = JSON.parse(parentView({ idSiswa: siswaAktif.idSiswa, pin: siswaAktif.pin }).getContent());
   assert('2. PIN benar berhasil memuat data', resBenar.ok === true && resBenar.data && resBenar.data.siswa, resBenar.message);
 
-  // 3. Verifikasi Keamanan: Bebas nominal uang
+  // 3. Verifikasi Keamanan: Bebas nominal uang dan PIN
   var jsonStr = JSON.stringify(resBenar);
   var hasMoneyFields = /tarif|jumlahDibayar|pendapatan|seharusnya|piutang/i.test(jsonStr);
+  var hasPinField = /"pin"\s*:/.test(jsonStr);
   assert('3. Respons MUTLAK bebas dari field uang', hasMoneyFields === false, 'Deteksi field uang: ' + hasMoneyFields);
+  assert('3b. Respons bebas dari field PIN', hasPinField === false, 'Deteksi field PIN: ' + hasPinField);
+  assert('3c. Respons memuat daftar prestasi (array)', Array.isArray(resBenar.data.prestasi), 'Jumlah prestasi: ' + (resBenar.data.prestasi ? resBenar.data.prestasi.length : 0));
 
   // 4. Verifikasi Siswa Nonaktif
   if (siswaNonaktif) {

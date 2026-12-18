@@ -15,28 +15,37 @@ var SHEET_SISWA            = 'Siswa';
 var SHEET_SESI             = 'Sesi';
 var SHEET_ABSENSI          = 'Absensi';
 var SHEET_PENGATURAN       = 'Pengaturan';
-var SHEET_PESERTA_KHUSUS   = 'Peserta_Khusus';
+var SHEET_PRESTASI         = 'Prestasi';
 // Sheet di bawah READ-ONLY bagi script:
 var SHEET_REKAP_PENDAPATAN = 'Rekap_Pendapatan';
 var SHEET_RINGKASAN        = 'Ringkasan';
 var SHEET_REKAP_SISWA      = 'Rekap_Siswa';
 
+// Header kolom tambahan biodata Siswa (I-O) dan sheet Prestasi (A-N)
+var SISWA_BIODATA_HEADERS = [
+  'Jenis_Kelamin', 'Tempat_Lahir', 'Tanggal_Lahir',
+  'Alamat', 'Sekolah', 'Kelas', 'Updated_At'
+];
+var PRESTASI_HEADERS = [
+  'ID_Prestasi', 'Timestamp', 'ID_Siswa', 'Nama_Siswa',
+  'Nama_Turnamen', 'Peringkat', 'Kategori', 'Tanggal_Turnamen',
+  'Link_Sertifikat', 'FileID_Sertifikat', 'Link_SK_Prestasi', 'FileID_SK_Prestasi',
+  'Status_Verifikasi', 'Catatan_Pelatih'
+];
+
 // Cache key
-var CACHE_KEY_SISWA = 'DATA_SISWA';
-var CACHE_KEY_SESI  = 'DATA_SESI';
-var CACHE_TTL       = 300; // 5 menit
+var CACHE_KEY_SISWA    = 'DATA_SISWA';
+var CACHE_KEY_SESI     = 'DATA_SESI';
+var CACHE_KEY_PRESTASI = 'DATA_PRESTASI';
+var CACHE_TTL          = 300; // 5 menit
 
 // ─────────────────────────────────────────────
 // Baca Siswa
 // ─────────────────────────────────────────────
 
 /**
- * Baca semua data siswa dari sheet.
- * Kolom: A=ID_Siswa, B=Nama, C=Panggilan, D=Tingkatan, E=No_HP_Wali,
- *        F=PIN_Ortu, G=Tgl_Gabung, H=Status
- * Mengembalikan array objek siswa.
- * PIN Ortu (kolom F) diinclude untuk kebutuhan auth — JANGAN dikirim ke klien.
- * Dicache 5 menit.
+ * Baca semua data siswa dari sheet (kolom A-H existing + kolom I-O biodata).
+ * PIN Ortu (kolom F) hanya dipakai untuk auth di server dan tidak dikirim ke klien.
  */
 function getAllSiswa() {
   var cache = CacheService.getScriptCache();
@@ -49,23 +58,30 @@ function getAllSiswa() {
   var lastRow = getLastDataRow(sheet, 'A');
   if (lastRow === 0) return [];
 
-  var data = sheet.getRange(2, 1, lastRow, 8).getValues();
+  var numCols = Math.min(15, Math.max(8, sheet.getMaxColumns()));
+  var data = sheet.getRange(2, 1, lastRow, numCols).getValues();
   var result = data
     .filter(function(row) { return row[0] !== ''; })
     .map(function(row) {
       return {
-        idSiswa:   String(row[0]).trim(),
-        nama:      String(row[1]).trim(),
-        panggilan: String(row[2]).trim(),
-        tingkatan: String(row[3]).trim(),
-        noHpWali:  String(row[4]).trim(),
-        pin:       String(row[5]).trim(), // Baca sebagai string
-        tglGabung: row[6] ? formatDateWIB(row[6]) : '',
-        status:    String(row[7]).trim()  // Aktif / Nonaktif
+        idSiswa:      String(row[0]).trim(),
+        nama:         String(row[1] || '').trim(),
+        panggilan:    String(row[2] || '').trim(),
+        tingkatan:    String(row[3] || '').trim(),
+        noHpWali:     String(row[4] || '').trim(),
+        pin:          String(row[5] || '').trim(),
+        tglGabung:    normalizeDateWIB(row[6]),
+        status:       String(row[7] || '').trim(),
+        jenisKelamin: row.length > 8  ? String(row[8] || '').trim() : '',
+        tempatLahir:  row.length > 9  ? String(row[9] || '').trim() : '',
+        tanggalLahir: row.length > 10 ? normalizeDateWIB(row[10]) : '',
+        alamat:       row.length > 11 ? String(row[11] || '').trim() : '',
+        sekolah:      row.length > 12 ? String(row[12] || '').trim() : '',
+        kelas:        row.length > 13 ? String(row[13] || '').trim() : '',
+        updatedAt:    row.length > 14 ? normalizeTimestampWIB(row[14]) : ''
       };
     });
 
-  // Simpan ke cache (5 menit)
   try {
     cache.put(CACHE_KEY_SISWA, JSON.stringify(result), CACHE_TTL);
   } catch (e) {
@@ -73,6 +89,77 @@ function getAllSiswa() {
   }
 
   return result;
+}
+
+/**
+ * Pastikan kolom biodata I-O sudah tersedia di sheet Siswa tanpa menggeser A-H.
+ */
+function ensureSiswaBiodataColumns(sheet) {
+  var maxCols = sheet.getMaxColumns();
+  if (maxCols < 15) {
+    sheet.insertColumnsAfter(maxCols, 15 - maxCols);
+  }
+  var headerRange = sheet.getRange(1, 9, 1, SISWA_BIODATA_HEADERS.length);
+  var existingHeaders = headerRange.getValues()[0];
+  var needsUpdate = false;
+  for (var i = 0; i < SISWA_BIODATA_HEADERS.length; i++) {
+    if (!String(existingHeaders[i] || '').trim()) {
+      existingHeaders[i] = SISWA_BIODATA_HEADERS[i];
+      needsUpdate = true;
+    }
+  }
+  if (needsUpdate) {
+    headerRange.setValues([existingHeaders]);
+  }
+}
+
+/**
+ * Update kolom biodata yang diizinkan untuk orang tua pada sheet Siswa.
+ * Kolom kontrol pelatih (A, D, F, G, H) dikecualikan secara ketat.
+ */
+function updateSiswaBiodataRow(idSiswa, updates) {
+  var sheet = getSpreadsheet().getSheetByName(SHEET_SISWA);
+  ensureSiswaBiodataColumns(sheet);
+
+  var lastRow = getLastDataRow(sheet, 'A');
+  if (lastRow === 0) return false;
+
+  var ids = sheet.getRange(2, 1, lastRow, 1).getValues();
+  var rowIndex = -1;
+  for (var i = 0; i < ids.length; i++) {
+    if (String(ids[i][0]).trim() === idSiswa) {
+      rowIndex = i + 2;
+      break;
+    }
+  }
+  if (rowIndex === -1) return false;
+
+  var colMap = {
+    nama:         2,
+    panggilan:    3,
+    noHpWali:     5,
+    jenisKelamin: 9,
+    tempatLahir:  10,
+    tanggalLahir: 11,
+    alamat:       12,
+    sekolah:      13,
+    kelas:        14,
+    updatedAt:    15
+  };
+
+  Object.keys(updates).forEach(function(key) {
+    var col = colMap[key];
+    if (!col) return;
+    var cell = sheet.getRange(rowIndex, col);
+    if (key === 'noHpWali' || key === 'tanggalLahir') {
+      cell.setNumberFormat('@');
+    }
+    var val = (typeof updates[key] === 'string') ? escapeFormula(updates[key]) : updates[key];
+    cell.setValue(val);
+  });
+
+  invalidateCacheSiswa();
+  return true;
 }
 
 /**
@@ -121,13 +208,13 @@ function getAllSesi() {
     .map(function(row) {
       return {
         idSesi:       String(row[0]).trim(),
-        tglRencana:   row[1] ? formatDateWIB(row[1]) : '',
-        tglAktual:    row[2] ? formatDateWIB(row[2]) : '',
-        tglEfektif:   row[3] ? formatDateWIB(row[3]) : '',
-        jenis:        String(row[4]).trim(),   // Umum / Khusus
-        statusSesi:   String(row[5]).trim(),   // Terjadwal / Terlaksana / Batal
+        tglRencana:   normalizeDateWIB(row[1]),
+        tglAktual:    normalizeDateWIB(row[2]),
+        tglEfektif:   normalizeDateWIB(row[3]),
+        jenis:        String(row[4] || '').trim(),
+        statusSesi:   String(row[5] || '').trim(),
         tarif:        Number(row[6]) || 0,
-        keterangan:   String(row[7]).trim()
+        keterangan:   String(row[7] || '').trim()
       };
     });
 
@@ -152,15 +239,14 @@ function getSesiById(idSesi) {
 }
 
 /**
- * Cari sesi aktif hari ini (Tgl_Efektif = hari ini, status bukan Batal).
- * Mengembalikan objek sesi atau null.
+ * Cari sesi aktif hari ini (Tgl_Efektif = hari ini, status bukan Batal, bukan arsip Khusus).
  */
 function getSesiAktifHariIni() {
   var today = todayWIB();
   var all = getAllSesi();
   for (var i = 0; i < all.length; i++) {
     var s = all[i];
-    if (s.tglEfektif === today && s.statusSesi !== 'Batal') {
+    if (!isKhususJenis(s.jenis) && s.tglEfektif === today && s.statusSesi !== 'Batal') {
       return s;
     }
   }
@@ -174,38 +260,13 @@ function invalidateCacheSesi() {
   CacheService.getScriptCache().remove(CACHE_KEY_SESI);
 }
 
-// ─────────────────────────────────────────────
-// Baca Peserta Khusus
-// ─────────────────────────────────────────────
-
 /**
- * Baca daftar ID siswa peserta khusus.
- * Kolom A = ID_Siswa.
- */
-function getPesertaKhusus() {
-  var sheet = getSpreadsheet().getSheetByName(SHEET_PESERTA_KHUSUS);
-  var lastRow = getLastDataRow(sheet, 'A');
-  if (lastRow === 0) return [];
-
-  var data = sheet.getRange(2, 1, lastRow, 1).getValues();
-  return data
-    .filter(function(row) { return row[0] !== ''; })
-    .map(function(row) { return String(row[0]).trim(); });
-}
-
-// ─────────────────────────────────────────────
-// Baca Tarif dari Pengaturan
-// ─────────────────────────────────────────────
-
-/**
- * Baca tarif dari sheet Pengaturan.
- * B2 = Tarif Umum, B3 = Tarif Khusus.
+ * Baca tarif latihan reguler dari sheet Pengaturan (sel B2).
  */
 function getTarif() {
   var sheet = getSpreadsheet().getSheetByName(SHEET_PENGATURAN);
   return {
-    umum:   Number(sheet.getRange('B2').getValue()) || 15000,
-    khusus: Number(sheet.getRange('B3').getValue()) || 5000
+    umum: Number(sheet.getRange('B2').getValue()) || 15000
   };
 }
 
@@ -445,6 +506,192 @@ function appendSesi(row) {
 
   invalidateCacheSesi();
   return newRow;
+}
+
+/**
+ * Ambil sheet Prestasi, atau buat otomatis jika belum ada di spreadsheet target.
+ */
+function getOrCreatePrestasiSheet(targetSs) {
+  var ss = targetSs || getSpreadsheet();
+  var sheet = ss.getSheetByName(SHEET_PRESTASI);
+  if (!sheet) {
+    sheet = ss.insertSheet(SHEET_PRESTASI);
+    sheet.getRange(1, 1, 1, PRESTASI_HEADERS.length).setValues([PRESTASI_HEADERS]);
+    sheet.setFrozenRows(1);
+    return sheet;
+  }
+  if (sheet.getMaxColumns() < PRESTASI_HEADERS.length) {
+    sheet.insertColumnsAfter(sheet.getMaxColumns(), PRESTASI_HEADERS.length - sheet.getMaxColumns());
+  }
+  var firstCell = String(sheet.getRange(1, 1).getValue() || '').trim();
+  if (!firstCell) {
+    sheet.getRange(1, 1, 1, PRESTASI_HEADERS.length).setValues([PRESTASI_HEADERS]);
+  }
+  return sheet;
+}
+
+function invalidateCachePrestasi() {
+  CacheService.getScriptCache().remove(CACHE_KEY_PRESTASI);
+}
+
+/**
+ * Baca semua data prestasi siswa (dicache 5 menit).
+ */
+function getAllPrestasi() {
+  var cache = CacheService.getScriptCache();
+  var cached = cache.get(CACHE_KEY_PRESTASI);
+  if (cached) {
+    return JSON.parse(cached);
+  }
+
+  var sheet = getSpreadsheet().getSheetByName(SHEET_PRESTASI);
+  if (!sheet) return [];
+
+  var lastRow = getLastDataRow(sheet, 'A');
+  if (lastRow === 0) return [];
+
+  var numCols = Math.min(PRESTASI_HEADERS.length, sheet.getMaxColumns());
+  var data = sheet.getRange(2, 1, lastRow, numCols).getValues();
+  var result = data
+    .filter(function(row) { return String(row[0] || '').trim() !== ''; })
+    .map(function(row) {
+      return {
+        idPrestasi:       String(row[0] || '').trim(),
+        timestamp:        normalizeTimestampWIB(row[1]),
+        idSiswa:          String(row[2] || '').trim(),
+        namaSiswa:        String(row[3] || '').trim(),
+        namaTurnamen:     String(row[4] || '').trim(),
+        peringkat:        String(row[5] || '').trim(),
+        kategori:         String(row[6] || '').trim(),
+        tanggalTurnamen:  normalizeDateWIB(row[7]),
+        linkSertifikat:   String(row[8] || '').trim(),
+        fileIdSertifikat: String(row[9] || '').trim(),
+        linkSkPrestasi:   String(row[10] || '').trim(),
+        fileIdSkPrestasi: String(row[11] || '').trim(),
+        statusVerifikasi: String(row[12] || 'Menunggu').trim(),
+        catatanPelatih:   String(row[13] || '').trim()
+      };
+    });
+
+  try {
+    cache.put(CACHE_KEY_PRESTASI, JSON.stringify(result), CACHE_TTL);
+  } catch (e) {
+    logInfo('Cache prestasi terlalu besar, skip cache: ' + e.message);
+  }
+
+  return result;
+}
+
+function getPrestasiById(idPrestasi) {
+  var all = getAllPrestasi();
+  for (var i = 0; i < all.length; i++) {
+    if (all[i].idPrestasi === idPrestasi) return all[i];
+  }
+  return null;
+}
+
+function getPrestasiByStudent(idSiswa) {
+  var all = getAllPrestasi();
+  return all.filter(function(item) { return item.idSiswa === idSiswa; });
+}
+
+/**
+ * Tambah baris prestasi baru. Wajib dipanggil di dalam LockService.
+ */
+function appendPrestasiRow(row) {
+  var sheet = getOrCreatePrestasiSheet();
+  var lastDataRow = getLastDataRow(sheet, 'A');
+  var newRow = lastDataRow + 2;
+
+  sheet.getRange(newRow, 8).setNumberFormat('@');
+  sheet.getRange(newRow, 1, 1, PRESTASI_HEADERS.length).setValues([[
+    escapeFormula(row.idPrestasi),
+    escapeFormula(row.timestamp),
+    escapeFormula(row.idSiswa),
+    escapeFormula(row.namaSiswa),
+    escapeFormula(row.namaTurnamen),
+    escapeFormula(row.peringkat),
+    escapeFormula(row.kategori || ''),
+    escapeFormula(row.tanggalTurnamen || ''),
+    escapeFormula(row.linkSertifikat || ''),
+    escapeFormula(row.fileIdSertifikat || ''),
+    escapeFormula(row.linkSkPrestasi || ''),
+    escapeFormula(row.fileIdSkPrestasi || ''),
+    escapeFormula(row.statusVerifikasi || 'Menunggu'),
+    escapeFormula(row.catatanPelatih || '')
+  ]]);
+
+  invalidateCachePrestasi();
+  return newRow;
+}
+
+/**
+ * Update kolom tertentu pada baris prestasi berdasarkan ID_Prestasi. Wajib di dalam LockService.
+ */
+function updatePrestasiRow(idPrestasi, updates) {
+  var sheet = getOrCreatePrestasiSheet();
+  var lastRow = getLastDataRow(sheet, 'A');
+  if (lastRow === 0) return false;
+
+  var ids = sheet.getRange(2, 1, lastRow, 1).getValues();
+  var rowIndex = -1;
+  for (var i = 0; i < ids.length; i++) {
+    if (String(ids[i][0]).trim() === idPrestasi) {
+      rowIndex = i + 2;
+      break;
+    }
+  }
+  if (rowIndex === -1) return false;
+
+  var colMap = {
+    timestamp:        2,
+    namaSiswa:        4,
+    namaTurnamen:     5,
+    peringkat:        6,
+    kategori:         7,
+    tanggalTurnamen:  8,
+    linkSertifikat:   9,
+    fileIdSertifikat: 10,
+    linkSkPrestasi:   11,
+    fileIdSkPrestasi: 12,
+    statusVerifikasi: 13,
+    catatanPelatih:   14
+  };
+
+  Object.keys(updates).forEach(function(key) {
+    var col = colMap[key];
+    if (!col) return;
+    var cell = sheet.getRange(rowIndex, col);
+    if (key === 'tanggalTurnamen') {
+      cell.setNumberFormat('@');
+    }
+    var val = (typeof updates[key] === 'string') ? escapeFormula(updates[key]) : updates[key];
+    cell.setValue(val);
+  });
+
+  invalidateCachePrestasi();
+  return true;
+}
+
+/**
+ * Hapus baris prestasi berdasarkan ID_Prestasi. Wajib di dalam LockService.
+ */
+function deletePrestasiRow(idPrestasi) {
+  var sheet = getSpreadsheet().getSheetByName(SHEET_PRESTASI);
+  if (!sheet) return false;
+
+  var lastRow = getLastDataRow(sheet, 'A');
+  if (lastRow === 0) return false;
+
+  var ids = sheet.getRange(2, 1, lastRow, 1).getValues();
+  for (var i = 0; i < ids.length; i++) {
+    if (String(ids[i][0]).trim() === idPrestasi) {
+      sheet.deleteRow(i + 2);
+      invalidateCachePrestasi();
+      return true;
+    }
+  }
+  return false;
 }
 
 

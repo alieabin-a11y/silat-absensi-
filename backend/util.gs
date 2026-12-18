@@ -71,12 +71,64 @@ function formatDateWIB(date) {
 }
 
 /**
+ * Normalisasi nilai sel tanggal (Date object atau string YYYY-MM-DD) menjadi YYYY-MM-DD.
+ */
+function normalizeDateWIB(value) {
+  if (!value) return '';
+  if (value instanceof Date) return formatDateWIB(value);
+  var str = String(value).trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(str)) return str.substring(0, 10);
+  return '';
+}
+
+/**
  * Format Date object ke timestamp lengkap (WIB).
  * Contoh: "2026-11-10 14:30:00"
  */
 function formatTimestampWIB(date) {
   if (!date || !(date instanceof Date)) return '';
   return Utilities.formatDate(date, 'Asia/Jakarta', 'yyyy-MM-dd HH:mm:ss');
+}
+
+/**
+ * Normalisasi timestamp (Date object atau string) agar tidak hilang saat dibaca dari sheet.
+ */
+function normalizeTimestampWIB(value) {
+  if (!value) return '';
+  if (value instanceof Date) return formatTimestampWIB(value);
+  return String(value).trim();
+}
+
+/**
+ * Cek apakah jenis sesi termasuk arsip Latihan Khusus yang sudah dinonaktifkan.
+ */
+function isKhususJenis(jenis) {
+  return String(jenis || '').trim().toLowerCase() === 'khusus';
+}
+
+/**
+ * Validasi tanggal kalender nyata dalam format YYYY-MM-DD.
+ */
+function isValidCalendarDate(str) {
+  if (!isValidDate(str)) return false;
+  var parts = str.split('-');
+  var y = parseInt(parts[0], 10);
+  var m = parseInt(parts[1], 10);
+  var d = parseInt(parts[2], 10);
+  var dt = new Date(y, m - 1, d);
+  return dt.getFullYear() === y && (dt.getMonth() + 1) === m && dt.getDate() === d;
+}
+
+/**
+ * Bersihkan input teks dari karakter kontrol dan pangkas spasi berlebih.
+ */
+function sanitizeText(value, maxLen) {
+  if (value === undefined || value === null) return '';
+  var cleaned = String(value).replace(/[\u0000-\u001F\u007F]/g, ' ').trim();
+  if (maxLen && cleaned.length > maxLen) {
+    cleaned = cleaned.substring(0, maxLen).trim();
+  }
+  return cleaned;
 }
 
 /**
@@ -104,10 +156,10 @@ function isValidStudentId(id) {
 }
 
 /**
- * Validasi format ID_Sesi: U-YYYY-MM-DD atau K-YYYY-MM-DD
+ * Validasi format ID_Sesi (format lama U-YYYY-MM-DD atau format baru SESI-YYYY-MM-DD-U/T/UJ)
  */
 function isValidSessionId(id) {
-  return typeof id === 'string' && /^[UK]-\d{4}-\d{2}-\d{2}$/.test(id);
+  return typeof id === 'string' && (/^[UT]-\d{4}-\d{2}-\d{2}$/.test(id) || /^SESI-\d{4}-\d{2}-\d{2}-(U|T|UJ)\d*$/.test(id));
 }
 
 /**
@@ -129,15 +181,26 @@ function isValidPin(pin) {
 // ─────────────────────────────────────────────
 
 /**
- * Generate token acak (hex 32 karakter).
+ * Generate token sesi acak kriptografis (32 karakter hex dari UUID v4 bawaan GAS).
  */
 function generateToken() {
-  var chars = '0123456789abcdef';
-  var token = '';
-  for (var i = 0; i < 32; i++) {
-    token += chars.charAt(Math.floor(Math.random() * chars.length));
+  return Utilities.getUuid().replace(/-/g, '').toLowerCase();
+}
+
+/**
+ * Perbandingan string dengan waktu konstan untuk meminimalkan timing leak saat cek passcode/PIN.
+ */
+function constantTimeEqual(a, b) {
+  var strA = String(a || '');
+  var strB = String(b || '');
+  var maxLen = Math.max(strA.length, strB.length);
+  var diff = strA.length ^ strB.length;
+  for (var i = 0; i < maxLen; i++) {
+    var codeA = i < strA.length ? strA.charCodeAt(i) : 0;
+    var codeB = i < strB.length ? strB.charCodeAt(i) : 0;
+    diff |= (codeA ^ codeB);
   }
-  return token;
+  return diff === 0;
 }
 
 // ─────────────────────────────────────────────

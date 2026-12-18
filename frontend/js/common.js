@@ -1,5 +1,5 @@
 /**
- * common.js — Konfigurasi bersama, helper format, dan modal konfirmasi untuk PS. RaBek.
+ * common.js - Konfigurasi bersama, helper format, kompresi dokumen, dan modal konfirmasi PS. RaBek.
  */
 
 const API_URL = 'https://script.google.com/macros/s/AKfycbzEJ0Gg3sbDU4YRk-nqwWPDab5-IAVYp-QddwFpUPRt8fOpmdrYN--B0VouKemwnGGEJw/exec';
@@ -43,12 +43,130 @@ function formatTanggalPendekIndo(ymd) {
 
 function formatNamaLatihan(jenis, keterangan) {
   const j = String(jenis || '').toLowerCase();
-  if (j === 'khusus') return 'Latihan Khusus TC';
-  if (j === 'ujian') return 'Ujian Kenaikan Tingkat';
-  if (keterangan && typeof keterangan === 'string' && keterangan.trim() && !/^latihan rutin umum$/i.test(keterangan.trim())) {
-    return keterangan.trim();
+  const cleanKet = (keterangan && typeof keterangan === 'string') ? keterangan.trim() : '';
+  if (j === 'tambahan') {
+    return cleanKet || 'Latihan Tambahan';
+  }
+  if (j === 'ujian') {
+    return cleanKet || 'Ujian Kenaikan Tingkat';
+  }
+  if (cleanKet && !/^latihan (rutin umum|reguler|umum)$/i.test(cleanKet)) {
+    return cleanKet;
   }
   return 'Latihan Reguler';
+}
+
+function getSessionBadgeInfo(jenis) {
+  const j = String(jenis || '').toLowerCase();
+  if (j === 'tambahan') {
+    return { label: 'Tambahan', cls: 'badge-tambahan' };
+  }
+  if (j === 'ujian') {
+    return { label: 'Ujian', cls: 'badge-ujian' };
+  }
+  return { label: 'Reguler', cls: 'badge-umum' };
+}
+
+function formatFileSize(bytes) {
+  const num = Number(bytes) || 0;
+  if (num < 1024) return `${num} B`;
+  if (num < 1024 * 1024) return `${Math.round(num / 1024)} KB`;
+  return `${(num / (1024 * 1024)).toFixed(1).replace('.', ',')} MB`;
+}
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Gagal membaca file dari perangkat.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+/**
+ * Validasi dan kompresi file prestasi di browser sebelum dikirim ke Apps Script.
+ * Gambar dikompres ke JPEG maks 1600px agar unggah dari HP cepat; PDF dibatasi 4 MB.
+ */
+async function preparePrestasiUploadFile(file, label) {
+  const fieldLabel = label || 'Dokumen';
+  if (!file) return null;
+
+  const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+  const mimeType = String(file.type || '').toLowerCase();
+  if (!allowedTypes.includes(mimeType)) {
+    throw new Error(`Format file ${fieldLabel} belum didukung. Pilih foto JPG, PNG, WebP, atau file PDF.`);
+  }
+
+  if (mimeType === 'application/pdf') {
+    const maxPdfBytes = 4 * 1024 * 1024;
+    if (file.size > maxPdfBytes) {
+      throw new Error(`Ukuran PDF ${fieldLabel} (${formatFileSize(file.size)}) melebihi batas 4 MB. Kompres PDF terlebih dahulu.`);
+    }
+    const dataUrl = await readFileAsDataUrl(file);
+    const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
+    return {
+      fileName: file.name || 'dokumen.pdf',
+      mimeType: 'application/pdf',
+      base64: base64,
+      sizeBytes: file.size
+    };
+  }
+
+  // Kompresi foto di browser menggunakan canvas agar teks sertifikat tetap tajam namun ringan diunggah.
+  const maxRawImageBytes = 15 * 1024 * 1024;
+  if (file.size > maxRawImageBytes) {
+    throw new Error(`Ukuran foto ${fieldLabel} terlalu besar (${formatFileSize(file.size)}). Pilih foto di bawah 15 MB.`);
+  }
+
+  const dataUrl = await readFileAsDataUrl(file);
+  const img = await new Promise((resolve, reject) => {
+    const imageEl = new Image();
+    imageEl.onload = () => resolve(imageEl);
+    imageEl.onerror = () => reject(new Error(`Foto ${fieldLabel} rusak atau tidak dapat diproses.`));
+    imageEl.src = dataUrl;
+  });
+
+  const maxDim = 1600;
+  let targetW = img.naturalWidth || img.width;
+  let targetH = img.naturalHeight || img.height;
+  if (targetW > maxDim || targetH > maxDim) {
+    if (targetW >= targetH) {
+      targetH = Math.round((targetH * maxDim) / targetW);
+      targetW = maxDim;
+    } else {
+      targetW = Math.round((targetW * maxDim) / targetH);
+      targetH = maxDim;
+    }
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = targetW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, targetW, targetH);
+  ctx.drawImage(img, 0, 0, targetW, targetH);
+
+  let outDataUrl = canvas.toDataURL('image/jpeg', 0.82);
+  let outBase64 = outDataUrl.split(',')[1] || '';
+  let estBytes = Math.floor((outBase64.length * 3) / 4);
+
+  if (estBytes > 3.5 * 1024 * 1024) {
+    outDataUrl = canvas.toDataURL('image/jpeg', 0.65);
+    outBase64 = outDataUrl.split(',')[1] || '';
+    estBytes = Math.floor((outBase64.length * 3) / 4);
+  }
+
+  if (estBytes > 4.2 * 1024 * 1024) {
+    throw new Error(`Foto ${fieldLabel} masih terlalu besar setelah kompresi. Coba ambil ulang dengan resolusi lebih kecil.`);
+  }
+
+  return {
+    fileName: (file.name || 'dokumen').replace(/\.[^.]+$/, '') + '.jpg',
+    mimeType: 'image/jpeg',
+    base64: outBase64,
+    sizeBytes: estBytes
+  };
 }
 
 function formatWaPhone(rawPhone) {
@@ -232,6 +350,147 @@ function restoreModalFocus(prevEl) {
   }
 }
 
+function base64ToBlob(base64Str, mimeType) {
+  const binary = atob(base64Str);
+  const len = binary.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mimeType || 'application/octet-stream' });
+}
+
+let activeDocViewerObjectUrl = null;
+let docViewerReqSeq = 0;
+
+/**
+ * Modal pratinjau & unduh dokumen prestasi privat (diambil via endpoint terautentikasi).
+ */
+async function openPrestasiDocViewer(options) {
+  const opts = options || {};
+  const title = opts.title || 'Dokumen Prestasi';
+  const subtitle = opts.subtitle || '';
+  const fetcher = opts.fetcher;
+  if (typeof fetcher !== 'function') return;
+
+  let overlay = document.getElementById('psDocViewerModal');
+  if (!overlay) {
+    overlay = document.createElement('div');
+    overlay.id = 'psDocViewerModal';
+    overlay.className = 'modal-overlay hidden';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-labelledby', 'psDocViewerTitle');
+    overlay.innerHTML = `
+      <div class="modal-dialog modal-dialog-scroll" style="max-width: 440px;">
+        <div class="modal-header">
+          <div class="modal-icon-svg" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+          </div>
+          <div style="min-width: 0;">
+            <h3 id="psDocViewerTitle" class="modal-title" style="margin: 0;"></h3>
+            <p id="psDocViewerSubtitle" style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;"></p>
+          </div>
+        </div>
+        <div id="psDocViewerBody" class="modal-scroll-body" style="text-align: center;"></div>
+        <div id="psDocViewerActions" class="modal-actions"></div>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+  }
+
+  const titleEl = document.getElementById('psDocViewerTitle');
+  const subtitleEl = document.getElementById('psDocViewerSubtitle');
+  const bodyEl = document.getElementById('psDocViewerBody');
+  const actionsEl = document.getElementById('psDocViewerActions');
+
+  if (activeDocViewerObjectUrl) {
+    URL.revokeObjectURL(activeDocViewerObjectUrl);
+    activeDocViewerObjectUrl = null;
+  }
+
+  const reqSeq = ++docViewerReqSeq;
+  const previousFocus = document.activeElement;
+
+  const closeViewer = () => {
+    docViewerReqSeq++;
+    overlay.classList.add('hidden');
+    if (activeDocViewerObjectUrl) {
+      URL.revokeObjectURL(activeDocViewerObjectUrl);
+      activeDocViewerObjectUrl = null;
+    }
+    overlay.removeEventListener('click', onBackdrop);
+    document.removeEventListener('keydown', onKeyDown);
+    restoreModalFocus(previousFocus);
+  };
+  const onBackdrop = (e) => {
+    if (e.target === overlay) closeViewer();
+  };
+  const onKeyDown = (e) => {
+    if (e.key === 'Escape') closeViewer();
+  };
+
+  titleEl.textContent = title;
+  subtitleEl.textContent = subtitle;
+  bodyEl.innerHTML = '<div style="padding: 28px 12px; color: var(--text-muted); font-size: 0.9rem;"><span class="spinner" style="border-color: rgba(123,19,23,0.2); border-top-color: var(--primary); margin-right: 6px; vertical-align: middle;"></span>Memuat dokumen aman dari server...</div>';
+  actionsEl.innerHTML = '<button type="button" id="psDocViewerCloseBtn" class="btn btn-secondary">Tutup</button>';
+  document.getElementById('psDocViewerCloseBtn').addEventListener('click', closeViewer);
+
+  overlay.addEventListener('click', onBackdrop);
+  document.addEventListener('keydown', onKeyDown);
+  overlay.classList.remove('hidden');
+  focusFirstInModal(overlay);
+
+  try {
+    const res = await fetcher();
+    if (reqSeq !== docViewerReqSeq) return;
+
+    if (!res || !res.ok || !res.data || !res.data.base64) {
+      bodyEl.innerHTML = `<div class="feedback-card feedback-danger" style="display: block; text-align: left; margin-top: 0;">${escapeHtml((res && res.message) || 'Dokumen tidak dapat dimuat.')}</div>`;
+      return;
+    }
+
+    const { fileName, mimeType, base64, sizeBytes } = res.data;
+    const blob = base64ToBlob(base64, mimeType);
+    const objUrl = URL.createObjectURL(blob);
+    activeDocViewerObjectUrl = objUrl;
+    const safeName = fileName || 'dokumen-prestasi';
+
+    if (String(mimeType || '').startsWith('image/')) {
+      bodyEl.innerHTML = `
+        <div style="margin-bottom: 10px;">
+          <img src="${objUrl}" alt="${escapeHtml(title)}" style="max-width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--border); display: block; margin: 0 auto;">
+        </div>
+        <div style="font-size: 0.78rem; color: var(--text-muted);">${escapeHtml(safeName)} (${formatFileSize(sizeBytes || blob.size)})</div>
+      `;
+      actionsEl.innerHTML = `
+        <a href="${objUrl}" download="${escapeHtml(safeName)}" class="btn btn-primary">Unduh Dokumen</a>
+        <button type="button" id="psDocViewerCloseBtn" class="btn btn-secondary">Tutup</button>
+      `;
+    } else {
+      bodyEl.innerHTML = `
+        <div class="empty-state-box" style="margin: 6px 0;">
+          <div class="empty-state-icon" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+          </div>
+          <div class="empty-state-title">${escapeHtml(safeName)}</div>
+          <div class="empty-state-desc" style="margin-bottom: 0;">Dokumen PDF (${formatFileSize(sizeBytes || blob.size)}). Pilih tombol di bawah untuk membuka atau mengunduh.</div>
+        </div>
+      `;
+      actionsEl.innerHTML = `
+        <a href="${objUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Buka PDF</a>
+        <a href="${objUrl}" download="${escapeHtml(safeName)}" class="btn btn-secondary">Unduh PDF</a>
+        <button type="button" id="psDocViewerCloseBtn" class="btn btn-secondary">Tutup</button>
+      `;
+    }
+
+    document.getElementById('psDocViewerCloseBtn').addEventListener('click', closeViewer);
+  } catch (err) {
+    if (reqSeq !== docViewerReqSeq) return;
+    bodyEl.innerHTML = '<div class="feedback-card feedback-danger" style="display: block; text-align: left; margin-top: 0;">Koneksi terputus saat memuat dokumen. Periksa jaringan internet Anda lalu coba lagi.</div>';
+  }
+}
+
 window.PSRabek = {
   API_URL,
   COACH_WA_PHONE,
@@ -239,6 +498,10 @@ window.PSRabek = {
   formatTanggalIndo,
   formatTanggalPendekIndo,
   formatNamaLatihan,
+  getSessionBadgeInfo,
+  formatFileSize,
+  preparePrestasiUploadFile,
+  openPrestasiDocViewer,
   formatWaPhone,
   openConfirmModal,
   initOfflineBanner,

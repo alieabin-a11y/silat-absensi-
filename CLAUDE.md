@@ -43,7 +43,8 @@ silat-absensi/
     sheets.gs              ← helper baca/tulis Sheets
     scan.gs                ← logika scan QR
     revenue.gs             ← perhitungan pendapatan
-    parent.gs              ← parentView (tanpa field uang)
+    parent.gs              ← parentView & parentUpdateBiodata (tanpa field uang)
+    prestasi.gs            ← arsip sertifikat & surat keterangan prestasi (Google Drive)
     util.gs                ← helper: formatDate, escapeFormula, dll
   frontend/
     index.html             ← halaman pelatih
@@ -76,7 +77,7 @@ silat-absensi/
 ### Data & Sheet
 6. **JANGAN ubah nama sheet** tanpa memberitahu pemilik (Basyair).
 7. **JANGAN ubah urutan kolom** sheet tanpa memberitahu pemilik.
-8. Sheet yang boleh ditulis script: `Absensi`, `Sesi`, `Siswa` (kolom input saja).
+8. Sheet yang boleh ditulis script: `Absensi`, `Sesi`, `Siswa` (kolom input & biodata I-O), `Prestasi`.
 9. Sheet yang **TIDAK BOLEH** ditulis script: `Rekap_Pendapatan`, `Ringkasan`, `Rekap_Siswa`.
 10. Cari baris kosong dengan menghitung kolom A (bukan `getLastRow()` mentah).
 11. Baca data per blok (`getValues` satu kali, bukan sel per sel).
@@ -112,14 +113,14 @@ silat-absensi/
 
 | Sheet | Kolom A | Kolom B | Kolom C | Kolom D | ... |
 |---|---|---|---|---|---|
-| `Siswa` | ID_Siswa | Nama | Panggilan | Tingkatan | E:No_HP_Wali, F:PIN_Ortu, G:Tgl_Gabung, H:Status |
-| `Sesi` | ID_Sesi | Tgl_Rencana | Tgl_Aktual | Tgl_Efektif | E:Jenis, F:Status_Sesi, G:Tarif, H:Keterangan |
+| `Siswa` | ID_Siswa | Nama | Panggilan | Tingkatan | E:No_HP_Wali, F:PIN_Ortu, G:Tgl_Gabung, H:Status, I-O:Biodata (Jenis_Kelamin, Tempat_Lahir, Tanggal_Lahir, Alamat, Sekolah, Kelas, Updated_At) |
+| `Sesi` | ID_Sesi | Tgl_Rencana | Tgl_Aktual | Tgl_Efektif | E:Jenis (Umum/Tambahan/Ujian), F:Status_Sesi, G:Tarif, H:Keterangan |
 | `Absensi` | Timestamp | ID_Sesi | ID_Siswa | Nama | E:Jenis, F:Status_Hadir, G:Tarif, H:Status_Bayar, I:Jumlah_Dibayar, J:Metode, K:Tgl_Bayar, L:Dicatat_Oleh |
-| `Pengaturan` | (label) | Nilai | — | — | B2:Tarif Umum(15000), B3:Tarif Khusus(5000) |
-| `Peserta_Khusus` | ID_Siswa | Nama(rumus) | — | — | — |
+| `Pengaturan` | (label) | Nilai | — | — | B2:Tarif Reguler (15000) |
+| `Prestasi` | ID_Prestasi | Timestamp | ID_Siswa | Nama_Siswa | E:Nama_Turnamen, F:Peringkat, G:Kategori, H:Tanggal_Turnamen, I-L:Link/FileID Sertifikat & SK Prestasi, M:Status_Verifikasi, N:Catatan_Pelatih |
 
 **Kunci unik `Absensi`:** pasangan (`ID_Sesi`, `ID_Siswa`).
-**Format ID_Sesi:** `U-YYYY-MM-DD` (Umum) atau `K-YYYY-MM-DD` (Khusus).
+**Format ID_Sesi:** `U-YYYY-MM-DD` atau `SESI-YYYY-MM-DD-U/T/UJ` (Umum / Tambahan / Ujian).
 **PIN siswa (`Siswa.F`):** baca sebagai **string** (bukan angka).
 
 ---

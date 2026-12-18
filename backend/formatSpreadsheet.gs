@@ -48,94 +48,104 @@ var COLOR = {
 
 function formatAllSheets() {
   var ss = SpreadsheetApp.getActiveSpreadsheet() || SpreadsheetApp.openById('1aLPEHwNJGRKLZpnupKEgxm-3inlTfTqjP58BYHYtCLc');
-  Logger.log('Memulai perapian spreadsheet...');
+  Logger.log('Memulai perapian spreadsheet v2...');
 
   try {
-    // Sheet data utama
     formatSheetSiswa(ss);
     formatSheetSesi(ss);
     formatSheetAbsensi(ss);
     formatSheetPengaturan(ss);
-    formatSheetPesertaKhusus(ss);
+    formatSheetPrestasi(ss);
 
     // Sheet read-only (hanya proteksi + warna header)
-    formatSheetReadOnly(ss, 'Rekap_Pendapatan', '💰 Rekap Kas');
-    formatSheetReadOnly(ss, 'Ringkasan', '📊 Ringkasan');
-    formatSheetReadOnly(ss, 'Rekap_Siswa', '📋 Rekap Siswa');
+    formatSheetReadOnly(ss, 'Rekap_Pendapatan', 'Rekap Kas');
+    formatSheetReadOnly(ss, 'Ringkasan', 'Ringkasan');
+    formatSheetReadOnly(ss, 'Rekap_Siswa', 'Rekap Siswa');
 
-    Logger.log('✅ Selesai! Semua sheet sudah dirapikan dan kolom PIN Ortu sudah ditampilkan.');
+    // Sembunyikan sheet arsip Peserta_Khusus jika masih ada (tidak dihapus agar rumus lama tetap aman)
+    var khususSheet = ss.getSheetByName('Peserta_Khusus');
+    if (khususSheet && !khususSheet.isSheetHidden()) {
+      khususSheet.hideSheet();
+    }
+
+    Logger.log('Selesai! Semua sheet (termasuk biodata Siswa dan Prestasi) sudah dirapikan.');
   } catch (e) {
-    Logger.log('⚠️ Terjadi error: ' + e.message);
+    Logger.log('Terjadi error: ' + e.message);
     throw e;
   }
 }
 
-// ══════════════════════════════════════════════════
-// SHEET: SISWA
-// Kolom: A=ID_Siswa, B=Nama, C=Panggilan, D=Tingkatan,
-//        E=No_HP_Wali, F=PIN_Ortu, G=Tgl_Gabung, H=Status
-// ══════════════════════════════════════════════════
+// SHEET: SISWA (Kolom A-H existing + I-O biodata anak)
 function formatSheetSiswa(ss) {
   var sheet = ss.getSheetByName('Siswa');
   if (!sheet) return;
 
-  var lastRow = Math.max(sheet.getLastRow(), 2);
-  var totalCols = 8;
+  if (typeof ensureSiswaBiodataColumns === 'function') {
+    ensureSiswaBiodataColumns(sheet);
+  } else if (sheet.getMaxColumns() < 15) {
+    sheet.insertColumnsAfter(sheet.getMaxColumns(), 15 - sheet.getMaxColumns());
+  }
 
-  // 1. Rename tab
-  sheet.setName('Siswa'); // nama harus tetap sama untuk backend!
+  var lastRow = Math.max(sheet.getLastRow(), 2);
+  var totalCols = 15;
+
+  sheet.setName('Siswa');
   sheet.setTabColor(COLOR.tabData);
 
-  // 2. Set header teks yang jelas
-  var headers = [
-    ['ID Siswa', 'Nama Lengkap', 'Nama Panggilan', 'Tingkatan',
-     'No. HP Wali', 'PIN Ortu', 'Tgl Gabung', 'Status']
-  ];
+  var headers = [[
+    'ID Siswa', 'Nama Lengkap', 'Nama Panggilan', 'Tingkatan',
+    'No. HP Wali', 'PIN Ortu', 'Tgl Gabung', 'Status',
+    'Jenis Kelamin', 'Tempat Lahir', 'Tanggal Lahir', 'Alamat',
+    'Sekolah', 'Kelas', 'Diperbarui'
+  ]];
   sheet.getRange(1, 1, 1, totalCols).setValues(headers);
-
-  // 3. Format header
   applyHeaderStyle(sheet.getRange(1, 1, 1, totalCols));
 
-  // 4. Freeze baris header
   sheet.setFrozenRows(1);
-  sheet.setFrozenColumns(1); // Freeze kolom ID juga
+  sheet.setFrozenColumns(1);
 
-  // 5. AutoFilter
-  var existingFilter = sheet.getFilter(); if (existingFilter) existingFilter.remove();
+  var existingFilter = sheet.getFilter();
+  if (existingFilter) existingFilter.remove();
   sheet.getRange(1, 1, lastRow, totalCols).createFilter();
 
-  // 6. Lebar kolom
-  sheet.setColumnWidth(1, 130);  // ID Siswa
-  sheet.setColumnWidth(2, 180);  // Nama Lengkap
+  sheet.setColumnWidth(1, 110);  // ID Siswa
+  sheet.setColumnWidth(2, 190);  // Nama Lengkap
   sheet.setColumnWidth(3, 130);  // Panggilan
   sheet.setColumnWidth(4, 120);  // Tingkatan
-  sheet.setColumnWidth(5, 140);  // No. HP Wali
+  sheet.setColumnWidth(5, 145);  // No. HP Wali
   sheet.setColumnWidth(6, 90);   // PIN Ortu
-  sheet.setColumnWidth(7, 110);  // Tgl Gabung
+  sheet.setColumnWidth(7, 115);  // Tgl Gabung
   sheet.setColumnWidth(8, 100);  // Status
+  sheet.setColumnWidth(9, 120);  // Jenis Kelamin
+  sheet.setColumnWidth(10, 140); // Tempat Lahir
+  sheet.setColumnWidth(11, 120); // Tanggal Lahir
+  sheet.setColumnWidth(12, 260); // Alamat
+  sheet.setColumnWidth(13, 190); // Sekolah
+  sheet.setColumnWidth(14, 115); // Kelas
+  sheet.setColumnWidth(15, 155); // Diperbarui
 
-  // 7. Rata-rata kolom
-  // Kolom ID, Tingkatan, Tgl, Status → tengah
-  sheet.getRange(2, 1, lastRow, 1).setHorizontalAlignment('center'); // ID
-  sheet.getRange(2, 4, lastRow, 1).setHorizontalAlignment('center'); // Tingkatan
-  sheet.getRange(2, 7, lastRow, 1).setHorizontalAlignment('center'); // Tgl Gabung
-  sheet.getRange(2, 8, lastRow, 1).setHorizontalAlignment('center'); // Status
-  // Kolom teks → kiri
-  sheet.getRange(2, 2, lastRow, 1).setHorizontalAlignment('left');   // Nama
-  sheet.getRange(2, 3, lastRow, 1).setHorizontalAlignment('left');   // Panggilan
-  sheet.getRange(2, 5, lastRow, 1).setHorizontalAlignment('left').setNumberFormat('@'); // No HP (teks agar 0 di depan tidak hilang)
-  sheet.getRange(2, 6, lastRow, 1).setHorizontalAlignment('center').setNumberFormat('@'); // PIN Ortu (teks 4 digit)
+  // Perataan isi sesuai tipe data
+  sheet.getRange(2, 1, lastRow, 1).setHorizontalAlignment('center');
+  sheet.getRange(2, 2, lastRow, 2).setHorizontalAlignment('left');
+  sheet.getRange(2, 4, lastRow, 1).setHorizontalAlignment('center');
+  sheet.getRange(2, 5, lastRow, 1).setHorizontalAlignment('left').setNumberFormat('@');
+  sheet.getRange(2, 6, lastRow, 1).setHorizontalAlignment('center').setNumberFormat('@');
+  sheet.getRange(2, 7, lastRow, 1).setHorizontalAlignment('center').setNumberFormat('YYYY-MM-DD');
+  sheet.getRange(2, 8, lastRow, 2).setHorizontalAlignment('center');
+  sheet.getRange(2, 10, lastRow, 1).setHorizontalAlignment('left');
+  sheet.getRange(2, 11, lastRow, 1).setHorizontalAlignment('center').setNumberFormat('@');
+  sheet.getRange(2, 12, lastRow, 3).setHorizontalAlignment('left');
+  sheet.getRange(2, 12, lastRow, 1).setWrap(true);
+  sheet.getRange(2, 15, lastRow, 1).setHorizontalAlignment('center');
+  sheet.getRange(2, 1, lastRow, totalCols).setVerticalAlignment('middle');
 
-  // 8. Pastikan kolom PIN Ortu (kolom F=6) TAMPIL agar pelatih mudah mengecek PIN siswa
   sheet.showColumns(6);
 
-  // 9. Conditional formatting kolom Status (H=8)
   var statusRange = sheet.getRange(2, 8, lastRow, 1);
   clearConditionalFormatting(sheet, statusRange);
   applyStatusConditionalFormat(sheet, statusRange, 'Aktif', COLOR.hijauBg, COLOR.hijauText);
   applyStatusConditionalFormat(sheet, statusRange, 'Nonaktif', COLOR.merahBg, COLOR.merahText);
 
-  // 10. Validasi dropdown kolom Status
   var statusRule = SpreadsheetApp.newDataValidation()
     .requireValueInList(['Aktif', 'Nonaktif'], true)
     .setAllowInvalid(false)
@@ -143,13 +153,15 @@ function formatSheetSiswa(ss) {
     .build();
   sheet.getRange(2, 8, 500, 1).setDataValidation(statusRule);
 
-  // 11. Zebra striping
+  var genderRule = SpreadsheetApp.newDataValidation()
+    .requireValueInList(['Laki-laki', 'Perempuan'], true)
+    .setAllowInvalid(true)
+    .setHelpText('Pilih jenis kelamin: Laki-laki atau Perempuan')
+    .build();
+  sheet.getRange(2, 9, 500, 1).setDataValidation(genderRule);
+
   applyZebraStriping(sheet, lastRow, totalCols);
-
-  // 12. Format tanggal di kolom G
-  sheet.getRange(2, 7, lastRow, 1).setNumberFormat('DD/MM/YYYY');
-
-  Logger.log('Sheet Siswa selesai diformat.');
+  Logger.log('Sheet Siswa selesai diformat (kolom A-O).');
 }
 
 // ══════════════════════════════════════════════════
@@ -210,11 +222,11 @@ function formatSheetSesi(ss) {
   sheet.getRange(2, 3, lastRow, 1).setNumberFormat('YYYY-MM-DD'); // Tgl Aktual
   sheet.getRange(2, 4, lastRow, 1).setNumberFormat('YYYY-MM-DD'); // Tgl Efektif
 
-  // Validasi dropdown Jenis
+  // Validasi dropdown Jenis (allowInvalid=true agar baris arsip Khusus lama tidak error)
   var jenisRule = SpreadsheetApp.newDataValidation()
-    .requireValueInList(['Umum', 'Khusus', 'Ujian'], true)
-    .setAllowInvalid(false)
-    .setHelpText('Pilih jenis latihan: Umum, Khusus, atau Ujian')
+    .requireValueInList(['Umum', 'Tambahan', 'Ujian'], true)
+    .setAllowInvalid(true)
+    .setHelpText('Pilih jenis latihan: Umum, Tambahan, atau Ujian')
     .build();
   sheet.getRange(2, 5, 500, 1).setDataValidation(jenisRule);
 
@@ -236,8 +248,9 @@ function formatSheetSesi(ss) {
 
   // Conditional formatting Jenis
   var jenisRange = sheet.getRange(2, 5, lastRow, 1);
-  applyStatusConditionalFormat(sheet, jenisRange, 'Khusus', '#EDE7F6', '#512DA8');
-  applyStatusConditionalFormat(sheet, jenisRange, 'Ujian',  '#FFF3E0', '#E65100');
+  clearConditionalFormatting(sheet, jenisRange);
+  applyStatusConditionalFormat(sheet, jenisRange, 'Tambahan', '#FFF3C4', '#4A3700');
+  applyStatusConditionalFormat(sheet, jenisRange, 'Ujian',    '#FFF3E0', '#8A2C00');
 
   applyZebraStriping(sheet, lastRow, totalCols);
 
@@ -362,72 +375,124 @@ function formatSheetPengaturan(ss) {
     .setBackground(COLOR.headerBg).setFontColor(COLOR.headerText)
     .setHorizontalAlignment('center');
 
-  // Label baris pengaturan (kolom A)
-  sheet.getRange('A2').setValue('Tarif Latihan Umum (Rp)');
-  sheet.getRange('A3').setValue('Tarif Latihan Khusus TC (Rp)');
+  // Label baris pengaturan (B3 dipertahankan sebagai arsip agar rumus lama tidak rusak)
+  sheet.getRange('A2').setValue('Tarif Latihan Reguler (Rp)');
+  sheet.getRange('A3').setValue('Arsip Tarif Khusus (Nonaktif)');
 
-  // Keterangan kolom C
-  sheet.getRange('C2').setValue('Contoh: 15000 → Rp15.000 per sesi').setFontColor('#777777').setFontStyle('italic');
-  sheet.getRange('C3').setValue('Contoh: 5000 → Rp5.000 per sesi').setFontColor('#777777').setFontStyle('italic');
+  sheet.getRange('C2').setValue('Contoh: 15000 -> Rp15.000 per sesi reguler').setFontColor('#525860').setFontStyle('italic');
+  sheet.getRange('C3').setValue('Tidak lagi dipakai aplikasi. Tarif latihan tambahan diisi langsung saat buat sesi.').setFontColor('#525860').setFontStyle('italic');
 
-  // Format Rupiah di kolom B
   sheet.getRange('B2:B3').setNumberFormat('"Rp"#,##0').setHorizontalAlignment('right')
     .setFontWeight('bold').setFontColor(COLOR.headerBg);
 
-  // Lebar kolom
-  sheet.setColumnWidth(1, 220);
+  sheet.setColumnWidth(1, 240);
   sheet.setColumnWidth(2, 130);
-  sheet.setColumnWidth(3, 280);
+  sheet.setColumnWidth(3, 360);
 
-  // Freeze baris 1
   sheet.setFrozenRows(1);
 
-  // Proteksi sheet — hanya B2:B3 yang boleh diubah
   var protection = sheet.protect()
-    .setDescription('Proteksi Pengaturan — hanya ubah nilai tarif di kolom B');
-  protection.setUnprotectedRanges([sheet.getRange('B2:B3')]);
+    .setDescription('Proteksi Pengaturan - hanya ubah nilai tarif reguler di sel B2');
+  protection.setUnprotectedRanges([sheet.getRange('B2')]);
+  try {
+    var me = Session.getEffectiveUser();
+    protection.removeEditors(protection.getEditors());
+    protection.addEditor(me);
+    if (protection.canDomainEdit()) {
+      protection.setDomainEdit(false);
+    }
+  } catch (protErr) {
+    Logger.log('Pengetatan editor Pengaturan dilewati: ' + protErr.message);
+  }
 
-  // Catatan di B2 dan B3
-  sheet.getRange('B2').setNote('Tarif per siswa per sesi latihan umum (Sabtu). Default: Rp15.000');
-  sheet.getRange('B3').setNote('Tarif per siswa per sesi latihan khusus TC/tanding (Sel/Kam). Default: Rp5.000');
+  sheet.getRange('B2').setNote('Tarif per siswa per sesi latihan reguler (Sabtu). Default: Rp15.000');
+  sheet.getRange('B3').setNote('Arsip lama. Jangan hapus baris agar referensi rumus tidak bergeser.');
 
   Logger.log('Sheet Pengaturan selesai diformat.');
 }
 
-// ══════════════════════════════════════════════════
-// SHEET: PESERTA_KHUSUS
-// Kolom A = ID_Siswa
-// ══════════════════════════════════════════════════
-function formatSheetPesertaKhusus(ss) {
-  var sheet = ss.getSheetByName('Peserta_Khusus');
-  if (!sheet) return;
+// SHEET: PRESTASI (Arsip Sertifikat & Surat Keterangan Prestasi Siswa)
+function formatSheetPrestasi(ss) {
+  var sheet = (typeof getOrCreatePrestasiSheet === 'function')
+    ? getOrCreatePrestasiSheet(ss)
+    : (ss.getSheetByName('Prestasi') || ss.insertSheet('Prestasi'));
+
+  var totalCols = 14;
+  if (sheet.getMaxColumns() < totalCols) {
+    sheet.insertColumnsAfter(sheet.getMaxColumns(), totalCols - sheet.getMaxColumns());
+  }
 
   var lastRow = Math.max(sheet.getLastRow(), 2);
+  sheet.setTabColor('#D4AF37');
 
-  sheet.setTabColor('#9C27B0'); // Ungu untuk TC/tanding
-
-  // Header
-  sheet.getRange(1, 1).setValue('ID Siswa');
-  sheet.getRange(1, 2).setValue('Keterangan (Opsional)');
-  applyHeaderStyle(sheet.getRange(1, 1, 1, 2));
+  var headers = [[
+    'ID Prestasi', 'Waktu Unggah', 'ID Siswa', 'Nama Siswa',
+    'Nama Turnamen', 'Peringkat', 'Kategori', 'Tanggal Turnamen',
+    'Link Sertifikat', 'File ID Sertifikat', 'Link SK Prestasi', 'File ID SK Prestasi',
+    'Status Verifikasi', 'Catatan Pelatih'
+  ]];
+  sheet.getRange(1, 1, 1, totalCols).setValues(headers);
+  applyHeaderStyle(sheet.getRange(1, 1, 1, totalCols));
 
   sheet.setFrozenRows(1);
-  var existingFilter = sheet.getFilter(); if (existingFilter) existingFilter.remove();
-  sheet.getRange(1, 1, lastRow, 2).createFilter();
+  sheet.setFrozenColumns(1);
+  var existingFilter = sheet.getFilter();
+  if (existingFilter) existingFilter.remove();
+  sheet.getRange(1, 1, lastRow, totalCols).createFilter();
 
-  sheet.setColumnWidth(1, 150);
-  sheet.setColumnWidth(2, 220);
+  sheet.setColumnWidth(1, 155);  // ID Prestasi
+  sheet.setColumnWidth(2, 155);  // Waktu Unggah
+  sheet.setColumnWidth(3, 95);   // ID Siswa
+  sheet.setColumnWidth(4, 180);  // Nama Siswa
+  sheet.setColumnWidth(5, 240);  // Nama Turnamen
+  sheet.setColumnWidth(6, 125);  // Peringkat
+  sheet.setColumnWidth(7, 180);  // Kategori
+  sheet.setColumnWidth(8, 125);  // Tanggal Turnamen
+  sheet.setColumnWidth(9, 220);  // Link Sertifikat
+  sheet.setColumnWidth(10, 120); // File ID Sertifikat (disembunyikan)
+  sheet.setColumnWidth(11, 220); // Link SK Prestasi
+  sheet.setColumnWidth(12, 120); // File ID SK Prestasi (disembunyikan)
+  sheet.setColumnWidth(13, 130); // Status Verifikasi
+  sheet.setColumnWidth(14, 240); // Catatan Pelatih
 
-  sheet.getRange(2, 1, lastRow, 1).setHorizontalAlignment('center');
+  sheet.getRange(2, 1, lastRow, 3).setHorizontalAlignment('center');
+  sheet.getRange(2, 4, lastRow, 2).setHorizontalAlignment('left');
+  sheet.getRange(2, 6, lastRow, 1).setHorizontalAlignment('center');
+  sheet.getRange(2, 7, lastRow, 1).setHorizontalAlignment('left');
+  sheet.getRange(2, 8, lastRow, 1).setHorizontalAlignment('center').setNumberFormat('@');
+  sheet.getRange(2, 9, lastRow, 4).setHorizontalAlignment('left');
+  sheet.getRange(2, 13, lastRow, 1).setHorizontalAlignment('center');
+  sheet.getRange(2, 14, lastRow, 1).setHorizontalAlignment('left');
+  sheet.getRange(2, 5, lastRow, 1).setWrap(true);
+  sheet.getRange(2, 7, lastRow, 1).setWrap(true);
+  sheet.getRange(2, 14, lastRow, 1).setWrap(true);
+  sheet.getRange(2, 1, lastRow, totalCols).setVerticalAlignment('middle');
 
-  // Catatan di header
-  sheet.getRange(1, 1).setNote('Isi dengan ID Siswa yang ikut latihan khusus TC/tanding.\nContoh: S-001');
-  sheet.getRange(1, 2).setNote('Kolom opsional, tidak dibaca oleh sistem');
+  // Sembunyikan kolom teknis File ID (J & L) agar tampilan sheet bersih untuk pelatih
+  sheet.getRange(1, 10).setNote('Kolom teknis Google Drive File ID Sertifikat. Jangan diubah manual.');
+  sheet.getRange(1, 12).setNote('Kolom teknis Google Drive File ID Surat Keterangan. Jangan diubah manual.');
+  sheet.hideColumns(10);
+  sheet.hideColumns(12);
 
-  // Sembunyikan kolom B (hanya dipakai untuk catatan manual)
-  sheet.hideColumns(2);
+  var peringkatRule = SpreadsheetApp.newDataValidation()
+    .requireValueInList(['Juara 1', 'Juara 2', 'Juara 3', 'Juara Harapan', 'Peserta'], true)
+    .setAllowInvalid(true)
+    .build();
+  sheet.getRange(2, 6, 500, 1).setDataValidation(peringkatRule);
 
-  Logger.log('Sheet Peserta_Khusus selesai diformat.');
+  var verifyRule = SpreadsheetApp.newDataValidation()
+    .requireValueInList(['Menunggu', 'Terverifikasi'], true)
+    .setAllowInvalid(false)
+    .build();
+  sheet.getRange(2, 13, 500, 1).setDataValidation(verifyRule);
+
+  var verifyRange = sheet.getRange(2, 13, lastRow, 1);
+  clearConditionalFormatting(sheet, verifyRange);
+  applyStatusConditionalFormat(sheet, verifyRange, 'Terverifikasi', COLOR.hijauBg, COLOR.hijauText);
+  applyStatusConditionalFormat(sheet, verifyRange, 'Menunggu', COLOR.kuningBg, COLOR.kuningText);
+
+  applyZebraStriping(sheet, lastRow, totalCols);
+  Logger.log('Sheet Prestasi selesai diformat.');
 }
 
 // ══════════════════════════════════════════════════

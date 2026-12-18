@@ -118,6 +118,29 @@ const API_URL = 'https://script.google.com/macros/s/<DEPLOYMENT_ID>/exec';
 
 ---
 
+## Update Deployment v2 (Prestasi Google Drive & Biodata Anak)
+
+Urutan cutover di bawah ini memastikan halaman pelatih v1 yang masih terbuka tidak menerima respons v2 tanpa `ringkasan.khusus`:
+
+1. **Publikasikan frontend v2 terlebih dahulu:**
+   - Salin/deploy isi folder `frontend/` ke root branch publikasi GitHub Pages (misal `gh-pages`) atau lewat GitHub Actions Pages workflow (catatan: pengaturan branch GitHub Pages hanya mendukung folder `/` atau `/docs`, bukan `/frontend` secara langsung).
+   - Pastikan URL aplikasi memuat aset v2 (Service Worker `ps-rabek-v13`) dan minta pelatih memuat ulang halaman bila masih membuka tab v1.
+2. **Push seluruh file backend terbaru ke Apps Script:**
+   ```bash
+   cd backend
+   clasp push
+   ```
+3. **Jalankan `formatAllSheets` sekali di Apps Script Editor (`clasp open`):**
+   - Google akan meminta izin tambahan untuk **Google Drive** (diperlukan untuk menyimpan Sertifikat & Surat Keterangan Prestasi di folder `Prestasi PS. RaBek`). Klik **Review Permissions -> Allow**.
+   - Fungsi ini sekaligus menambahkan header biodata `I-O` di sheet `Siswa`, membuat & merapikan sheet `Prestasi`, serta menyembunyikan tab arsip `Peserta_Khusus`.
+4. **Aktifkan versi Web App v2 tanpa mengganti URL:**
+   - Klik **Deploy -> Manage deployments**
+   - Klik ikon pensil (Edit) pada deployment aktif
+   - Ubah **Version** menjadi **New version** (deskripsi: `v2 - hapus khusus, prestasi & biodata`)
+   - Klik **Deploy**
+
+---
+
 ## Troubleshooting
 
 | Masalah | Solusi |
