@@ -1266,7 +1266,7 @@ textarea.form-control {
 }
 
 .ps-donut-arc {
-  transition: stroke-dashoffset 0.5s ease;
+  transition: stroke-dashoffset 0.54s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .ps-donut-text {
@@ -2985,6 +2985,7 @@ textarea.form-control {
   padding: 0;
   backdrop-filter: blur(5px);
   -webkit-backdrop-filter: blur(5px);
+  animation: backdropFadeIn 0.2s ease;
 }
 
 .modal-dialog {
@@ -2996,7 +2997,7 @@ textarea.form-control {
   padding: 12px 18px calc(20px + env(safe-area-inset-bottom, 0px));
   box-shadow: var(--shadow-modal);
   text-align: center;
-  animation: sheetSlideUp 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: sheetSlideUp 0.28s cubic-bezier(0.22, 1.12, 0.36, 1);
 }
 
 .modal-dialog::before {
@@ -3705,6 +3706,254 @@ html.intro-done .ps-intro-overlay {
   color: var(--text-secondary);
   line-height: 1.48;
   text-align: left;
+}
+
+/* =========================================================
+   MICRO-INTERACTIONS (SLIDING PILLS, CHARTS, VALIDATION, DELIGHT)
+   ========================================================= */
+
+@keyframes backdropFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes navIconPop {
+  0% { transform: scale(0.86); }
+  55% { transform: scale(1.14); }
+  100% { transform: scale(1); }
+}
+
+@keyframes inputShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  45% { transform: translateX(5px); }
+  70% { transform: translateX(-3px); }
+  88% { transform: translateX(2px); }
+}
+
+@keyframes goldGlowBurst {
+  0% { box-shadow: 0 0 0 0 rgba(232, 197, 90, 0.75); }
+  45% { box-shadow: 0 0 0 7px rgba(232, 197, 90, 0.32), 0 8px 24px rgba(212, 175, 55, 0.32); }
+  100% { box-shadow: 0 0 0 14px rgba(232, 197, 90, 0); }
+}
+
+@keyframes checkStrokeDraw {
+  0% { stroke-dashoffset: 30; }
+  100% { stroke-dashoffset: 0; }
+}
+
+@keyframes propBarGrow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@keyframes barRiseUp {
+  from { opacity: 0.4; transform: scaleY(0.08); }
+  to { opacity: 1; transform: scaleY(1); }
+}
+
+@keyframes staggerRevealIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes readoutPopIn {
+  from { opacity: 0.45; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes pillPopIn {
+  0% { opacity: 0; transform: scale(0.82); }
+  65% { opacity: 1; transform: scale(1.06); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes qrFlashFade {
+  0% { opacity: 0; transform: scale(0.92); }
+  24% { opacity: 1; transform: scale(1); }
+  72% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.04); }
+}
+
+/* 1. Sliding Pill Track & Thumb */
+.sliding-pill-thumb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 999px;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  will-change: transform, width;
+  transition: transform 0.28s cubic-bezier(0.32, 0.72, 0, 1), width 0.28s cubic-bezier(0.32, 0.72, 0, 1), height 0.2s ease, opacity 0.16s ease;
+}
+
+.sliding-pill-thumb.no-anim {
+  transition: none !important;
+}
+
+.bottom-nav.has-slider .sliding-pill-thumb.thumb-nav {
+  background: rgba(123, 19, 23, 0.12);
+}
+
+.bottom-nav.has-slider .bottom-nav-item {
+  position: relative;
+  z-index: 1;
+}
+
+.bottom-nav.has-slider .bottom-nav-item.active {
+  background: transparent;
+}
+
+.bottom-nav-item.active .nav-icon-pill {
+  animation: navIconPop 0.28s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.filter-pill-row.has-slider {
+  position: relative;
+  background: var(--sand-bg);
+  padding: 4px;
+  border-radius: 999px;
+  gap: 4px;
+}
+
+.filter-pill-row.has-slider .sliding-pill-thumb.thumb-filter {
+  background: var(--primary);
+  box-shadow: 0 3px 10px rgba(123, 19, 23, 0.24);
+}
+
+.filter-pill-row.has-slider .filter-pill-btn {
+  position: relative;
+  z-index: 1;
+  background: transparent;
+  min-height: 44px;
+}
+
+.filter-pill-row.has-slider .filter-pill-btn:hover:not(.active) {
+  background: rgba(26, 23, 21, 0.05);
+}
+
+.filter-pill-row.has-slider .filter-pill-btn.active {
+  background: transparent;
+  color: #FFFFFF;
+}
+
+.rev-chart-switch.has-slider {
+  position: relative;
+}
+
+.rev-chart-switch.has-slider .sliding-pill-thumb.thumb-chart-switch {
+  background: var(--card-bg);
+  box-shadow: var(--shadow-xs);
+}
+
+.rev-chart-switch.has-slider .rev-switch-btn {
+  position: relative;
+  z-index: 1;
+}
+
+.rev-chart-switch.has-slider .rev-switch-btn.active {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* 2. Living Charts & Staggered Lists */
+.prop-bar-animate .prop-bar-seg {
+  transform-origin: left center;
+  animation: propBarGrow 0.44s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.rev-bar-rise {
+  transform-origin: bottom center;
+  animation: barRiseUp 0.38s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--bar-i, 0) * 32ms) backwards;
+}
+
+.rev-bar-col {
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rev-bar-col:active {
+  transform: scale(0.95);
+}
+
+.rev-chart-readout.is-popping {
+  animation: readoutPopIn 0.22s ease backwards;
+}
+
+.stagger-item {
+  animation: staggerRevealIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--stagger-i, 0) * 26ms) backwards;
+}
+
+/* 3. Smart Validation, Refresh Checkmark & QR Scan Burst */
+.is-shaking {
+  animation: inputShake 0.3s cubic-bezier(0.36, 0.07, 0.19, 0.97) both !important;
+  border-color: var(--danger) !important;
+  box-shadow: 0 0 0 3px rgba(185, 28, 28, 0.16) !important;
+}
+
+.header-icon-btn.is-done {
+  background: rgba(27, 110, 54, 0.32);
+  border-color: rgba(74, 222, 128, 0.72);
+  color: #86EFAC;
+}
+
+.micro-check-path,
+.toast-check-path {
+  stroke-dasharray: 30;
+  stroke-dashoffset: 0;
+  animation: checkStrokeDraw 0.28s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.qr-scan-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 50%, rgba(27, 110, 54, 0.42) 0%, rgba(20, 83, 40, 0.74) 100%);
+  border: 3px solid #4ADE80;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.qr-scan-flash.is-active {
+  display: flex;
+  animation: qrFlashFade 0.56s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.qr-scan-flash-badge {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: rgba(27, 110, 54, 0.96);
+  border: 2.5px solid #E8C55A;
+  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.38);
+}
+
+/* 4. Earned Delight & Tactile Feedback */
+.is-gold-glow {
+  animation: goldGlowBurst 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dirty-badge-pill.is-entering {
+  animation: pillPopIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.btn {
+  transition: background-color 0.16s ease, transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease;
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.n26-dark-banner:active {
+  transform: scale(0.985);
 }
 
 /* =========================================================

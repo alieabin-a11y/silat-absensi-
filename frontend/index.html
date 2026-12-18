@@ -16,7 +16,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="PS. RaBek">
 
-  <link rel="stylesheet" href="css/style.css?v=6.5">
+  <link rel="stylesheet" href="css/style.css?v=6.6">
   <style>
     html.intro-done #psIntroOverlay { display: none !important; }
     #psIntroOverlay { position: fixed; inset: 0; z-index: 10200; background: #FAF8F5; }
@@ -212,6 +212,11 @@
           <!-- Bingkai Viewfinder QR Modern -->
           <div class="qr-viewfinder-shell">
             <div id="reader"></div>
+            <div id="qrScanFlash" class="qr-scan-flash" aria-hidden="true">
+              <span class="qr-scan-flash-badge">
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline class="micro-check-path" points="20 6 9 17 4 12"></polyline></svg>
+              </span>
+            </div>
             <div id="qrIdleOverlay" class="qr-idle-overlay">
               <div class="qr-idle-frame" aria-hidden="true">
                 <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
@@ -462,7 +467,7 @@
             <input type="search" id="inputSearchPrestasi" class="form-control" placeholder="Cari nama siswa atau nama turnamen..." aria-label="Cari prestasi siswa">
           </div>
 
-          <div class="filter-pill-row" style="margin-bottom: 0;" role="tablist" aria-label="Filter status verifikasi prestasi">
+          <div id="coachPrestasiFilterTabs" class="filter-pill-row" style="margin-bottom: 0;" role="tablist" aria-label="Filter status verifikasi prestasi">
             <button type="button" class="filter-pill-btn active" data-prestasi-filter="semua" role="tab" aria-selected="true">Semua</button>
             <button type="button" class="filter-pill-btn" data-prestasi-filter="menunggu" role="tab" aria-selected="false">Menunggu</button>
             <button type="button" class="filter-pill-btn" data-prestasi-filter="terverifikasi" role="tab" aria-selected="false">Terverifikasi</button>
@@ -686,9 +691,9 @@
     </button>
   </nav>
 
-  <script src="js/common.js?v=2.6"></script>
-  <script src="js/charts.js?v=1.0"></script>
-  <script src="js/app.js?v=5.2"></script>
+  <script src="js/common.js?v=2.7"></script>
+  <script src="js/charts.js?v=1.1"></script>
+  <script src="js/app.js?v=5.3"></script>
   <script src="js/pwa.js?v=2.7"></script>
 </body>
 </html>

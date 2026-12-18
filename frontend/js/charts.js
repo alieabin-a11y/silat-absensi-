@@ -45,11 +45,25 @@
     return `${num}`;
   }
 
+  const donutAnimRafMap = new WeakMap();
+
+  function isReducedMotion() {
+    return typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
   /**
-   * Chart 1 / 2 / 4: Radial Donut Gauge
+   * Chart 1 / 2 / 4: Radial Donut Gauge (dengan SVG Draw + Count-Up halus)
    */
   function renderDonutGauge(containerEl, opts) {
     if (!containerEl) return;
+    const prevRaf = donutAnimRafMap.get(containerEl);
+    if (prevRaf) {
+      cancelAnimationFrame(prevRaf);
+      donutAnimRafMap.delete(containerEl);
+    }
+
     const o = opts || {};
     const size = Number(o.size) || 68;
     const stroke = Number(o.strokeWidth) || 7;
@@ -59,7 +73,7 @@
     const cx = size / 2;
     const cy = size / 2;
     const circ = 2 * Math.PI * radius;
-    const offset = isEmpty ? circ : circ * (1 - rawPct / 100);
+    const targetOffset = isEmpty ? circ : circ * (1 - rawPct / 100);
 
     const fillColor = o.color || (rawPct >= 85 ? 'var(--success)' : 'var(--primary)');
     const trackColor = o.trackColor || 'rgba(30, 27, 24, 0.10)';
@@ -67,6 +81,8 @@
     const textColor = o.textColor || 'var(--text)';
     const ariaLabel = o.ariaLabel || (isEmpty ? 'Belum ada data grafik' : `Capaian ${rawPct} persen`);
     const fontSize = Math.max(11, Math.round(size * 0.25));
+    const shouldAnimate = !isEmpty && !isReducedMotion() && o.animate !== false && rawPct > 0;
+    const initialOffset = shouldAnimate ? circ : targetOffset;
 
     containerEl.innerHTML = `
       <svg class="ps-donut-svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="${esc(ariaLabel)}">
@@ -86,7 +102,7 @@
             stroke-width="${stroke}"
             stroke-linecap="round"
             stroke-dasharray="${circ.toFixed(2)}"
-            stroke-dashoffset="${offset.toFixed(2)}"
+            stroke-dashoffset="${initialOffset.toFixed(2)}"
             transform="rotate(-90 ${cx} ${cy})"
           />
         `}
@@ -98,9 +114,43 @@
           font-size="${fontSize}"
           font-weight="800"
           class="ps-donut-text"
+          data-target-text="${esc(centerText)}"
         >${esc(centerText)}</text>
       </svg>
     `;
+
+    if (!shouldAnimate) return;
+
+    const arcEl = containerEl.querySelector('.ps-donut-arc');
+    const textEl = containerEl.querySelector('.ps-donut-text');
+    const countMatch = centerText.match(/^(\d+)(%|\/\d+)$/);
+    const targetNum = countMatch ? parseInt(countMatch[1], 10) : null;
+    const suffix = countMatch ? countMatch[2] : '';
+
+    if (arcEl) {
+      requestAnimationFrame(() => {
+        arcEl.style.strokeDashoffset = targetOffset.toFixed(2);
+      });
+    }
+
+    if (textEl && targetNum !== null && targetNum > 0) {
+      const durationMs = 340;
+      const startTime = performance.now();
+      textEl.textContent = `0${suffix}`;
+      const step = (now) => {
+        const progress = Math.min(1, (now - startTime) / durationMs);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        const curVal = Math.round(targetNum * eased);
+        textEl.textContent = `${curVal}${suffix}`;
+        if (progress < 1) {
+          donutAnimRafMap.set(containerEl, requestAnimationFrame(step));
+        } else {
+          textEl.textContent = centerText;
+          donutAnimRafMap.delete(containerEl);
+        }
+      };
+      donutAnimRafMap.set(containerEl, requestAnimationFrame(step));
+    }
   }
 
   /**
@@ -218,7 +268,7 @@
         <span class="prop-bar-left">${esc(o.leftText || '')}</span>
         <span class="prop-bar-right">${esc(o.rightText || '')}</span>
       </div>
-      <div class="prop-bar-track" role="img" aria-label="${esc(o.ariaLabel || `${leftPct} persen`)}">
+      <div class="prop-bar-track prop-bar-animate" role="img" aria-label="${esc(o.ariaLabel || `${leftPct} persen`)}">
         ${total > 0 ? `
           <span class="prop-bar-seg ${leftClass}" style="width: ${leftPct}%;"></span>
           ${rightPct > 0 ? `<span class="prop-bar-seg ${rightClass}" style="width: ${rightPct}%;"></span>` : ''}
@@ -329,7 +379,7 @@
                 <button type="button" class="rev-bar-col ${isSel ? 'is-selected' : ''}" data-bar-idx="${idx}" aria-pressed="${isSel ? 'true' : 'false'}" aria-label="${esc(`${fmtFullDate(s.tanggal)}: diterima Rp${diterima.toLocaleString('id-ID')}, piutang Rp${piutang.toLocaleString('id-ID')}`)}">
                   <span class="rev-bar-val">${esc(topLabel)}</span>
                   <span class="rev-bar-stack" style="height: ${chartHeightPx}px;">
-                    <span class="rev-bar-pill" style="height: ${pillHeight}px;">${pillInner}</span>
+                    <span class="rev-bar-pill rev-bar-rise" style="height: ${pillHeight}px; --bar-i: ${Math.min(idx, 8)};">${pillInner}</span>
                   </span>
                   <span class="rev-bar-date">${esc(fmtShortDate(s.tanggal))}</span>
                 </button>
@@ -343,7 +393,7 @@
               <button type="button" class="rev-bar-col ${isSel ? 'is-selected' : ''}" data-bar-idx="${idx}" aria-pressed="${isSel ? 'true' : 'false'}" aria-label="${esc(`${fmtFullDate(s.tanggal)}: ${hadir} siswa hadir`)}">
                 <span class="rev-bar-val">${hadir}</span>
                 <span class="rev-bar-stack" style="height: ${chartHeightPx}px;">
-                  <span class="${barCls}" style="height: ${barH}px;"></span>
+                  <span class="${barCls} rev-bar-rise" style="height: ${barH}px; --bar-i: ${Math.min(idx, 8)};"></span>
                 </span>
                 <span class="rev-bar-date">${esc(fmtShortDate(s.tanggal))}</span>
               </button>
@@ -373,11 +423,17 @@
         btn.addEventListener('click', () => {
           const nextMode = btn.getAttribute('data-chart-mode');
           if (nextMode && nextMode !== currentMode) {
+            if (typeof window.triggerHaptic === 'function') window.triggerHaptic(8);
             currentMode = nextMode;
             buildChartBody({ focusMode: nextMode });
           }
         });
       });
+
+      const switchEl = containerEl.querySelector('.rev-chart-switch');
+      if (switchEl && typeof window.syncSlidingIndicator === 'function') {
+        window.syncSlidingIndicator(switchEl, { activeSelector: '.rev-switch-btn.active', thumbClass: 'thumb-chart-switch' });
+      }
 
       const readoutEl = containerEl.querySelector('.rev-chart-readout');
       const barBtns = containerEl.querySelectorAll('[data-bar-idx]');
@@ -385,6 +441,7 @@
         btn.addEventListener('click', () => {
           const idx = parseInt(btn.getAttribute('data-bar-idx'), 10);
           if (isNaN(idx) || !activeList[idx]) return;
+          if (typeof window.triggerHaptic === 'function') window.triggerHaptic(8);
           selectedIdx = idx;
           barBtns.forEach((b, i) => {
             const active = i === idx;
@@ -393,6 +450,9 @@
           });
           if (readoutEl) {
             readoutEl.textContent = formatBarReadout(activeList[idx]);
+            readoutEl.classList.remove('is-popping');
+            void readoutEl.offsetWidth;
+            readoutEl.classList.add('is-popping');
           }
         });
       });

@@ -833,6 +833,143 @@ function initBrandExperience() {
   initInteractiveEmblems();
 }
 
+// Micro-Interactions Helpers (GPU-only, hormati prefers-reduced-motion)
+const microTimerMap = new WeakMap();
+
+function triggerHaptic(pattern) {
+  if (prefersReducedMotion()) return;
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(pattern || 10);
+    }
+  } catch (e) {}
+}
+
+function triggerTransientClass(el, cls, durationMs) {
+  if (!el || prefersReducedMotion()) return;
+  const prev = microTimerMap.get(el);
+  if (prev && prev[cls]) clearTimeout(prev[cls]);
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
+  const timer = setTimeout(() => {
+    el.classList.remove(cls);
+  }, durationMs);
+  microTimerMap.set(el, { ...(prev || {}), [cls]: timer });
+}
+
+function triggerShake(el) {
+  triggerHaptic([18, 36, 18]);
+  triggerTransientClass(el, 'is-shaking', 340);
+}
+
+function triggerGoldGlow(el) {
+  triggerHaptic([12, 26, 16]);
+  triggerTransientClass(el, 'is-gold-glow', 760);
+}
+
+function applyStaggerReveal(containerEl, selector) {
+  if (!containerEl || prefersReducedMotion()) return;
+  const items = containerEl.querySelectorAll(selector);
+  items.forEach((item, idx) => {
+    item.style.setProperty('--stagger-i', String(Math.min(idx, 8)));
+    item.classList.add('stagger-item');
+  });
+}
+
+const sliderFallbackEntries = new Set();
+let sliderWindowResizeBound = false;
+
+function handleSliderFallbackResize() {
+  sliderFallbackEntries.forEach((entry) => {
+    if (!entry.el || !entry.el.isConnected) {
+      sliderFallbackEntries.delete(entry);
+      return;
+    }
+    syncSlidingIndicator(entry.el, entry.opts);
+  });
+}
+
+function syncSlidingIndicator(containerEl, opts) {
+  if (!containerEl) return;
+  const o = opts || {};
+  const activeSelector = o.activeSelector || '.active';
+  const thumbClass = o.thumbClass || '';
+
+  let thumb = containerEl.querySelector(':scope > .sliding-pill-thumb');
+  if (!thumb) {
+    thumb = document.createElement('span');
+    thumb.className = `sliding-pill-thumb ${thumbClass}`.trim();
+    thumb.setAttribute('aria-hidden', 'true');
+    containerEl.insertBefore(thumb, containerEl.firstChild);
+    containerEl.classList.add('has-slider');
+  }
+
+  const activeEl = containerEl.querySelector(activeSelector);
+  if (!activeEl || containerEl.offsetWidth === 0 || activeEl.offsetWidth === 0) {
+    return;
+  }
+
+  const instant = Boolean(o.instant) || thumb.dataset.positioned !== '1' || prefersReducedMotion();
+  if (instant) thumb.classList.add('no-anim');
+
+  thumb.style.width = `${activeEl.offsetWidth}px`;
+  thumb.style.height = `${activeEl.offsetHeight}px`;
+  thumb.style.transform = `translate3d(${activeEl.offsetLeft}px, ${activeEl.offsetTop}px, 0)`;
+  thumb.style.opacity = '1';
+
+  if (instant) {
+    void thumb.offsetWidth;
+    thumb.classList.remove('no-anim');
+    thumb.dataset.positioned = '1';
+  }
+
+  if (containerEl.dataset.sliderResizeBound !== '1') {
+    containerEl.dataset.sliderResizeBound = '1';
+    const resizeOpts = { activeSelector, thumbClass, instant: true };
+    if (typeof ResizeObserver === 'function') {
+      const ro = new ResizeObserver(() => {
+        if (!containerEl.isConnected) {
+          ro.disconnect();
+          return;
+        }
+        syncSlidingIndicator(containerEl, resizeOpts);
+      });
+      ro.observe(containerEl);
+    } else {
+      sliderFallbackEntries.forEach((entry) => {
+        if (!entry.el || !entry.el.isConnected) sliderFallbackEntries.delete(entry);
+      });
+      sliderFallbackEntries.add({ el: containerEl, opts: resizeOpts });
+      if (!sliderWindowResizeBound) {
+        sliderWindowResizeBound = true;
+        window.addEventListener('resize', handleSliderFallbackResize, { passive: true });
+      }
+    }
+  }
+}
+
+function flashRefreshDone(btnEl) {
+  if (!btnEl) return;
+  if (!btnEl.dataset.origSvg) {
+    btnEl.dataset.origSvg = btnEl.innerHTML;
+  }
+  const prev = microTimerMap.get(btnEl);
+  if (prev && prev.refreshDone) clearTimeout(prev.refreshDone);
+
+  triggerHaptic(12);
+  btnEl.classList.add('is-done');
+  btnEl.innerHTML = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline class="micro-check-path" points="20 6 9 17 4 12"></polyline></svg>';
+
+  const timer = setTimeout(() => {
+    btnEl.classList.remove('is-done');
+    if (btnEl.dataset.origSvg) {
+      btnEl.innerHTML = btnEl.dataset.origSvg;
+    }
+  }, 780);
+  microTimerMap.set(btnEl, { ...(prev || {}), refreshDone: timer });
+}
+
 // Ikat controller splash segera saat script dimuat agar tidak terhambat script eksternal defer (mis. html5-qrcode)
 initEntryIntro();
 
@@ -858,6 +995,12 @@ window.PSRabek = {
   openConfirmModal,
   openBrandAboutModal,
   initBrandExperience,
+  triggerHaptic,
+  triggerShake,
+  triggerGoldGlow,
+  applyStaggerReveal,
+  syncSlidingIndicator,
+  flashRefreshDone,
   initOfflineBanner,
   initPasswordToggles,
   renderSkeletonRows,

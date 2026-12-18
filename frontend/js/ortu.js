@@ -58,6 +58,7 @@ const parentUnpaidNoticeText = document.getElementById('parentUnpaidNoticeText')
 const parentUnpaidCta = document.getElementById('parentUnpaidCta');
 const totalRiwayatCount = document.getElementById('totalRiwayatCount');
 const parentSessionList = document.getElementById('parentSessionList');
+const parentFilterTabs = document.getElementById('parentFilterTabs');
 const parentFilterBtns = document.querySelectorAll('[data-parent-filter]');
 
 // DOM Elements - Tab Prestasi & Bottom Sheet Modal
@@ -123,7 +124,7 @@ function showParentToast(type, title, desc, duration) {
   const toast = document.createElement('div');
   toast.className = `scan-toast ${safeType}`;
   const iconSvg = safeType === 'success'
-    ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>'
+    ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline class="toast-check-path" points="20 6 9 17 4 12"></polyline></svg>'
     : (safeType === 'error'
       ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>'
       : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>');
@@ -165,9 +166,17 @@ function getTodayLocalYMD() {
 }
 
 function setBiodataDirty(dirty) {
+  const wasDirty = isBiodataDirty;
   isBiodataDirty = Boolean(dirty);
   if (biodataDirtyPill) {
     biodataDirtyPill.classList.toggle('hidden', !isBiodataDirty);
+    if (isBiodataDirty && !wasDirty) {
+      biodataDirtyPill.classList.remove('is-entering');
+      void biodataDirtyPill.offsetWidth;
+      biodataDirtyPill.classList.add('is-entering');
+    } else if (!isBiodataDirty) {
+      biodataDirtyPill.classList.remove('is-entering');
+    }
   }
 }
 
@@ -207,14 +216,18 @@ document.addEventListener('DOMContentLoaded', () => {
       if (parentSessionList && typeof renderSkeletonRows === 'function') {
         parentSessionList.innerHTML = renderSkeletonRows(3);
       }
+      let refreshed = false;
       try {
-        const refreshed = await loadParentPortal(parentAuth.idSiswa, parentAuth.pin, false);
+        refreshed = await loadParentPortal(parentAuth.idSiswa, parentAuth.pin, false);
         if (refreshed) {
           showParentToast('success', 'Data Diperbarui', 'Riwayat dan informasi ananda sudah paling baru.');
         }
       } finally {
         btnRefreshParent.disabled = false;
         btnRefreshParent.classList.remove('is-spinning');
+        if (refreshed && typeof flashRefreshDone === 'function') {
+          flashRefreshDone(btnRefreshParent);
+        }
       }
     });
   }
@@ -293,12 +306,18 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 function setParentHistoryFilter(filter) {
-  currentParentFilter = ['semua', 'hadir', 'belum'].includes(filter) ? filter : 'semua';
+  const next = ['semua', 'hadir', 'belum'].includes(filter) ? filter : 'semua';
+  const changed = next !== currentParentFilter;
+  currentParentFilter = next;
   parentFilterBtns.forEach(b => {
     const isSelected = (b.dataset.parentFilter || 'semua') === currentParentFilter;
     b.classList.toggle('active', isSelected);
     b.setAttribute('aria-selected', isSelected ? 'true' : 'false');
   });
+  if (changed && typeof triggerHaptic === 'function') triggerHaptic(8);
+  if (parentFilterTabs && typeof syncSlidingIndicator === 'function') {
+    syncSlidingIndicator(parentFilterTabs, { activeSelector: '.filter-pill-btn.active', thumbClass: 'thumb-filter' });
+  }
   syncUnpaidBannerState();
   renderParentHistory();
 }
@@ -337,6 +356,7 @@ async function requestSwitchParentTab(tabId) {
 
 function switchParentTab(tabId) {
   if (!tabId) return;
+  const changed = tabId !== currentParentTab;
   currentParentTab = tabId;
 
   const navBtns = document.querySelectorAll('[data-parent-tab]');
@@ -349,11 +369,21 @@ function switchParentTab(tabId) {
       btn.removeAttribute('aria-current');
     }
   });
+  if (changed && typeof triggerHaptic === 'function') triggerHaptic(8);
+  if (parentBottomNav && typeof syncSlidingIndicator === 'function') {
+    syncSlidingIndicator(parentBottomNav, { activeSelector: '.bottom-nav-item.active', thumbClass: 'thumb-nav' });
+  }
 
   ['paneOrtuAbsensi', 'paneOrtuPrestasi', 'paneOrtuBiodata'].forEach(id => {
     const pane = document.getElementById(id);
     if (pane) pane.classList.toggle('hidden', id !== tabId);
   });
+
+  if (tabId === 'paneOrtuAbsensi' && parentFilterTabs && typeof syncSlidingIndicator === 'function') {
+    requestAnimationFrame(() => {
+      syncSlidingIndicator(parentFilterTabs, { activeSelector: '.filter-pill-btn.active', thumbClass: 'thumb-filter', instant: true });
+    });
+  }
 
   if (headerStudentName) {
     headerStudentName.classList.toggle('hidden', tabId === 'paneOrtuAbsensi');
@@ -465,7 +495,10 @@ async function loadParentPortal(idSiswa, pin, saveToStorage = false) {
       loginParentAlert.textContent = res.message || 'ID atau PIN salah.';
       loginParentAlert.style.display = 'block';
       showParentLogin(true);
-      if (inputStudentPin) inputStudentPin.focus();
+      if (inputStudentPin) {
+        inputStudentPin.focus();
+        if (typeof triggerShake === 'function') triggerShake(inputStudentPin);
+      }
       return false;
     }
   } catch (err) {
@@ -587,6 +620,13 @@ function renderParentPortal(data) {
   renderParentPrestasi();
   renderParentBiodata(s);
   syncParentStudentPhoto(s);
+
+  if (typeof syncSlidingIndicator === 'function') {
+    requestAnimationFrame(() => {
+      if (parentBottomNav) syncSlidingIndicator(parentBottomNav, { activeSelector: '.bottom-nav-item.active', thumbClass: 'thumb-nav', instant: true });
+      if (parentFilterTabs) syncSlidingIndicator(parentFilterTabs, { activeSelector: '.filter-pill-btn.active', thumbClass: 'thumb-filter', instant: true });
+    });
+  }
 }
 
 function renderAvatarVisual(el, dataUrl, nama) {
@@ -694,6 +734,7 @@ async function handleStudentPhotoSelected(e) {
         bioLastUpdatedText.textContent = `Diperbarui: ${res.data.siswa.updatedAt} WIB`;
       }
       showParentToast('success', 'Foto Tersimpan', 'Foto privat ananda tampil di kartu anggota & portal pelatih.');
+      if (typeof triggerGoldGlow === 'function') triggerGoldGlow(bioCardAvatar);
     } else {
       renderAvatarVisual(parentHeroAvatar, prevUrl, curSiswa.nama);
       renderAvatarVisual(bioCardAvatar, prevUrl, curSiswa.nama);
@@ -883,6 +924,9 @@ function renderParentHistory() {
 
     parentSessionList.appendChild(groupBox);
   });
+  if (typeof applyStaggerReveal === 'function') {
+    applyStaggerReveal(parentSessionList, '.history-row');
+  }
 }
 
 // Tab 2: Prestasi & Sertifikat Anak
@@ -987,6 +1031,9 @@ function renderParentPrestasi() {
     }
     parentPrestasiList.appendChild(card);
   });
+  if (typeof applyStaggerReveal === 'function') {
+    applyStaggerReveal(parentPrestasiList, '.prestasi-card');
+  }
 }
 
 function updateUploadSlotPreview(inputEl, boxEl, statusEl, pillEl, label) {
@@ -1087,15 +1134,18 @@ async function handleSavePrestasi() {
   if (namaTurnamen.length < 3) {
     showPrestasiFormError('Nama turnamen wajib diisi minimal 3 karakter.');
     inputNamaTurnamen.focus();
+    if (typeof triggerShake === 'function') triggerShake(inputNamaTurnamen);
     return;
   }
   if (!tanggalTurnamen) {
     showPrestasiFormError('Tanggal turnamen wajib dipilih.');
     inputTanggalTurnamen.focus();
+    if (typeof triggerShake === 'function') triggerShake(inputTanggalTurnamen);
     return;
   }
   if (!idPrestasi && !rawSertifikat && !rawSk) {
     showPrestasiFormError('Unggah minimal satu dokumen (Sertifikat atau Surat Keterangan Prestasi).');
+    if (typeof triggerShake === 'function') triggerShake(slotSertifikatBox);
     return;
   }
 
@@ -1145,6 +1195,8 @@ async function handleSavePrestasi() {
         closePrestasiModal();
       }
       showParentToast('success', 'Prestasi Tersimpan', res.message || 'Dokumen prestasi berhasil disimpan.');
+      const firstCard = parentPrestasiList ? parentPrestasiList.querySelector('.prestasi-card') : null;
+      if (firstCard && typeof triggerGoldGlow === 'function') triggerGoldGlow(firstCard);
     } else if (modalSession === parentPrestasiModalSeq) {
       showPrestasiFormError(res.message || 'Gagal menyimpan prestasi. Periksa kembali isian Anda.');
     }
@@ -1272,6 +1324,7 @@ async function handleSaveBiodata(e) {
   if (nama.length < 2) {
     showBiodataAlert('danger', 'Nama lengkap anak wajib diisi minimal 2 karakter.');
     bioNama.focus();
+    if (typeof triggerShake === 'function') triggerShake(bioNama);
     return;
   }
 
@@ -1280,6 +1333,7 @@ async function handleSaveBiodata(e) {
     if (!/^\d{9,15}$/.test(digits)) {
       showBiodataAlert('danger', 'Nomor HP/WhatsApp wali harus berisi 9 sampai 15 angka (contoh: 081234567890).');
       bioNoHpWali.focus();
+      if (typeof triggerShake === 'function') triggerShake(bioNoHpWali);
       return;
     }
   }
@@ -1315,6 +1369,15 @@ async function handleSaveBiodata(e) {
       }
       showBiodataAlert('success', 'Biodata ananda berhasil disimpan.');
       showParentToast('success', 'Biodata Tersimpan', 'Data terbaru ananda sudah tercatat di sistem.');
+      const savedS = res.data.siswa;
+      const allNineFilled = [
+        savedS.nama, savedS.panggilan, savedS.jenisKelamin, savedS.tempatLahir,
+        savedS.tanggalLahir, savedS.noHpWali, savedS.sekolah, savedS.kelas, savedS.alamat
+      ].every(v => String(v || '').trim().length > 0);
+      if (allNineFilled && typeof triggerGoldGlow === 'function') {
+        const memberCard = document.querySelector('#paneOrtuBiodata .member-digital-card');
+        if (memberCard) triggerGoldGlow(memberCard);
+      }
     } else {
       showBiodataAlert('danger', res.message || 'Gagal menyimpan biodata. Periksa kembali isian Anda.');
     }

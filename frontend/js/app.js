@@ -124,7 +124,7 @@ function showScanToast(type, title, desc, duration) {
   const toast = document.createElement('div');
   toast.className = `scan-toast ${safeType}`;
   const iconSvg = safeType === 'success'
-    ? '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>'
+    ? '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline class="toast-check-path" points="20 6 9 17 4 12"></polyline></svg>'
     : (safeType === 'duplicate' || safeType === 'warning' || safeType === 'info'
        ? '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>'
        : '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>');
@@ -288,6 +288,7 @@ const coachPrestasiPendingCount = document.getElementById('coachPrestasiPendingC
 const coachPrestasiVerifiedCount = document.getElementById('coachPrestasiVerifiedCount');
 const coachPrestasiPropBar = document.getElementById('coachPrestasiPropBar');
 const coachPrestasiList = document.getElementById('coachPrestasiList');
+const coachPrestasiFilterTabs = document.getElementById('coachPrestasiFilterTabs');
 const prestasiFilterBtns = document.querySelectorAll('[data-prestasi-filter]');
 
 const verifyPrestasiModal = document.getElementById('verifyPrestasiModal');
@@ -384,12 +385,18 @@ document.addEventListener('DOMContentLoaded', () => {
   if (inputSearchPrestasi) inputSearchPrestasi.addEventListener('input', () => renderCoachPrestasi());
   prestasiFilterBtns.forEach(btn => {
     btn.addEventListener('click', () => {
-      currentPrestasiFilter = btn.dataset.prestasiFilter || 'semua';
+      const nextFilter = btn.dataset.prestasiFilter || 'semua';
+      const changed = nextFilter !== currentPrestasiFilter;
+      currentPrestasiFilter = nextFilter;
       prestasiFilterBtns.forEach(b => {
         const isSelected = b === btn;
         b.classList.toggle('active', isSelected);
         b.setAttribute('aria-selected', isSelected ? 'true' : 'false');
       });
+      if (changed && typeof triggerHaptic === 'function') triggerHaptic(8);
+      if (coachPrestasiFilterTabs && typeof syncSlidingIndicator === 'function') {
+        syncSlidingIndicator(coachPrestasiFilterTabs, { activeSelector: '.filter-pill-btn.active', thumbClass: 'thumb-filter' });
+      }
       renderCoachPrestasi();
     });
   });
@@ -577,6 +584,10 @@ async function handleLogin(e) {
       loginAlert.className = 'feedback-card feedback-danger';
       loginAlert.textContent = res.message || 'Passcode salah. Coba lagi.';
       loginAlert.style.display = 'block';
+      if (inputPasscode) {
+        inputPasscode.focus();
+        if (typeof triggerShake === 'function') triggerShake(inputPasscode);
+      }
     }
   } catch (err) {
     loginAlert.className = 'feedback-card feedback-danger';
@@ -666,7 +677,14 @@ async function initDashboard() {
   loginSection.classList.add('hidden');
   dashboardSection.classList.remove('hidden');
   coachProfileHeader.classList.remove('hidden');
-  if (bottomNav) bottomNav.classList.remove('hidden');
+  if (bottomNav) {
+    bottomNav.classList.remove('hidden');
+    if (typeof syncSlidingIndicator === 'function') {
+      requestAnimationFrame(() => {
+        syncSlidingIndicator(bottomNav, { activeSelector: '.bottom-nav-item.active', thumbClass: 'thumb-nav', instant: true });
+      });
+    }
+  }
   coachDisplayName.textContent = currentUser.nama;
 
   sessionTitle.textContent = 'Memuat data sesi...';
@@ -1309,6 +1327,19 @@ async function processScan(idSiswa, confirm = false) {
   }
 }
 
+let qrFlashTimer = null;
+function triggerQrScanFlash() {
+  const flashEl = document.getElementById('qrScanFlash');
+  if (!flashEl) return;
+  clearTimeout(qrFlashTimer);
+  flashEl.classList.remove('is-active');
+  void flashEl.offsetWidth;
+  flashEl.classList.add('is-active');
+  qrFlashTimer = setTimeout(() => {
+    flashEl.classList.remove('is-active');
+  }, 580);
+}
+
 async function handleScanResult(res, idSiswa) {
   hideFeedback();
 
@@ -1321,6 +1352,7 @@ async function handleScanResult(res, idSiswa) {
 
     playChime('success');
     vibrate([80]);
+    triggerQrScanFlash();
 
     // Tambahkan ke riwayat tampilan
     addAttendanceRecord(record);
@@ -2054,8 +2086,10 @@ function switchTab(tabId) {
   if (!tabId) return;
 
   const currentNavTabs = document.querySelectorAll('.bottom-nav-item');
+  let changed = false;
   currentNavTabs.forEach(btn => {
     const isActive = btn.dataset.tab === tabId;
+    if (isActive && !btn.classList.contains('active')) changed = true;
     btn.classList.toggle('active', isActive);
     if (isActive) {
       btn.setAttribute('aria-current', 'page');
@@ -2063,6 +2097,10 @@ function switchTab(tabId) {
       btn.removeAttribute('aria-current');
     }
   });
+  if (changed && typeof triggerHaptic === 'function') triggerHaptic(8);
+  if (bottomNav && typeof syncSlidingIndicator === 'function') {
+    syncSlidingIndicator(bottomNav, { activeSelector: '.bottom-nav-item.active', thumbClass: 'thumb-nav' });
+  }
   const currentPanes = document.querySelectorAll('.tab-pane');
   currentPanes.forEach(pane => {
     pane.classList.toggle('hidden', pane.id !== tabId);
@@ -2088,6 +2126,11 @@ function switchTab(tabId) {
     renderSessionsManage();
   } else if (tabId === 'panePrestasi') {
     loadCoachPrestasi();
+    if (coachPrestasiFilterTabs && typeof syncSlidingIndicator === 'function') {
+      requestAnimationFrame(() => {
+        syncSlidingIndicator(coachPrestasiFilterTabs, { activeSelector: '.filter-pill-btn.active', thumbClass: 'thumb-filter', instant: true });
+      });
+    }
   }
 }
 
@@ -3027,6 +3070,10 @@ function renderCoachPrestasi() {
     });
     coachPrestasiList.appendChild(card);
   });
+
+  if (typeof applyStaggerReveal === 'function') {
+    applyStaggerReveal(coachPrestasiList, '.prestasi-card');
+  }
 
   // Muat foto siswa unik secara lazy untuk kartu prestasi
   photoQueue.forEach((entry, idSiswa) => {
