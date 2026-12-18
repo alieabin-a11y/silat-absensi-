@@ -619,6 +619,226 @@ function getRankMedalInfo(peringkat) {
   return { cls: 'medal-other', label: 'P' };
 }
 
+function prefersReducedMotion() {
+  return typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function initEntryIntro() {
+  if (prefersReducedMotion()) return;
+  try {
+    if (sessionStorage.getItem('ps_rabek_intro_seen') === '1') return;
+  } catch (e) {}
+
+  if (document.getElementById('psIntroOverlay')) return;
+
+  const overlay = document.createElement('div');
+  overlay.id = 'psIntroOverlay';
+  overlay.className = 'ps-intro-overlay';
+  overlay.setAttribute('role', 'presentation');
+  overlay.innerHTML = `
+    <div class="ps-intro-card">
+      <div class="ps-intro-medallion">
+        <img src="img/logo-ps.png?v=3" alt="" class="ps-intro-emblem" width="84" height="84">
+        <span class="ps-intro-sheen" aria-hidden="true"></span>
+      </div>
+      <div class="ps-intro-title">ISMD Putra Setia</div>
+      <div class="ps-intro-sub">Perguruan Silat Nasional • Kp. Rawa Bebek</div>
+    </div>
+    <div class="ps-intro-skip">Ketuk untuk langsung masuk</div>
+  `;
+  document.body.appendChild(overlay);
+
+  let dismissed = false;
+  let autoTimer = null;
+  let removeTimer = null;
+
+  function dismiss() {
+    if (dismissed) return;
+    dismissed = true;
+    try {
+      sessionStorage.setItem('ps_rabek_intro_seen', '1');
+    } catch (e) {}
+    clearTimeout(autoTimer);
+    overlay.removeEventListener('click', dismiss);
+    document.removeEventListener('keydown', onKey);
+    overlay.classList.add('is-leaving');
+    overlay.setAttribute('aria-hidden', 'true');
+    removeTimer = setTimeout(() => {
+      if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+      clearTimeout(removeTimer);
+    }, 280);
+  }
+
+  function onKey(e) {
+    if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
+      if (e.key === ' ') e.preventDefault();
+      dismiss();
+    }
+  }
+
+  overlay.addEventListener('click', dismiss);
+  document.addEventListener('keydown', onKey);
+  autoTimer = setTimeout(dismiss, 1050);
+}
+
+let activeBrandAboutCleanup = null;
+
+function openBrandAboutModal(triggerEl) {
+  let overlay = document.getElementById('psBrandAboutModal');
+  if (!overlay) {
+    overlay = document.createElement('div');
+    overlay.id = 'psBrandAboutModal';
+    overlay.className = 'modal-overlay hidden';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-labelledby', 'psBrandAboutTitle');
+    overlay.innerHTML = `
+      <div class="modal-dialog brand-about-dialog">
+        <div class="brand-about-hero">
+          <div class="brand-about-emblems">
+            <div class="brand-about-badge-col">
+              <div class="brand-about-medallion is-primary">
+                <img src="img/logo-ps.png?v=3" alt="Lambang Pusat PSN ISMD Putra Setia" width="60" height="60">
+              </div>
+              <span class="brand-about-badge-caption">Lambang Pusat</span>
+            </div>
+            <div class="brand-about-divider" aria-hidden="true"></div>
+            <div class="brand-about-badge-col">
+              <div class="brand-about-medallion is-branch">
+                <img src="img/logo.jpg?v=2" alt="Emblem Cabang Putra Setia Kp. Rawa Bebek" width="60" height="60">
+              </div>
+              <span class="brand-about-badge-caption">Cabang RaBek</span>
+            </div>
+          </div>
+          <h3 id="psBrandAboutTitle" class="brand-about-title">ISMD Putra Setia</h3>
+          <p class="brand-about-subtitle">Perguruan Silat Nasional • Cabang Kp. Rawa Bebek</p>
+        </div>
+
+        <div class="brand-about-grid">
+          <div class="brand-about-tile">
+            <span class="brand-about-label">Latihan Reguler</span>
+            <strong class="brand-about-value">Setiap Sabtu Malam</strong>
+          </div>
+          <div class="brand-about-tile">
+            <span class="brand-about-label">Layanan Digital</span>
+            <strong class="brand-about-value">Presensi QR, Prestasi &amp; Biodata</strong>
+          </div>
+        </div>
+
+        <p class="brand-about-note">Aplikasi resmi PS. RaBek untuk membantu pelatih mencatat kehadiran serta memudahkan wali murid memantau perkembangan ananda.</p>
+
+        <div class="modal-actions" style="margin-top: 14px;">
+          <button id="psBrandAboutCloseBtn" type="button" class="btn btn-primary">Tutup</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+  }
+
+  if (typeof activeBrandAboutCleanup === 'function') {
+    activeBrandAboutCleanup();
+  }
+
+  const closeBtn = document.getElementById('psBrandAboutCloseBtn');
+  const previousFocus = triggerEl || document.activeElement;
+
+  function closeModal() {
+    overlay.classList.add('hidden');
+    if (closeBtn) closeBtn.removeEventListener('click', closeModal);
+    overlay.removeEventListener('click', onBackdrop);
+    document.removeEventListener('keydown', onKeyDown);
+    activeBrandAboutCleanup = null;
+    restoreModalFocus(previousFocus);
+  }
+
+  function onBackdrop(e) {
+    if (e.target === overlay) closeModal();
+  }
+
+  function onKeyDown(e) {
+    if (e.key === 'Escape') {
+      closeModal();
+      return;
+    }
+    if (e.key === 'Tab' && closeBtn) {
+      e.preventDefault();
+      closeBtn.focus();
+    }
+  }
+
+  activeBrandAboutCleanup = () => {
+    if (closeBtn) closeBtn.removeEventListener('click', closeModal);
+    overlay.removeEventListener('click', onBackdrop);
+    document.removeEventListener('keydown', onKeyDown);
+  };
+
+  if (closeBtn) closeBtn.addEventListener('click', closeModal);
+  overlay.addEventListener('click', onBackdrop);
+  document.addEventListener('keydown', onKeyDown);
+
+  overlay.classList.remove('hidden');
+  focusFirstInModal(overlay);
+}
+
+function initInteractiveEmblems() {
+  document.querySelectorAll('[data-brand-emblem]').forEach((el) => {
+    if (el.dataset.brandBound === '1') return;
+    el.dataset.brandBound = '1';
+
+    let pulseTimer = null;
+
+    const resetTilt = () => {
+      el.classList.remove('is-tilting');
+      el.style.transform = '';
+      el.style.removeProperty('--glint-x');
+      el.style.removeProperty('--glint-y');
+    };
+
+    const updateTilt = (clientX, clientY) => {
+      if (prefersReducedMotion()) return;
+      const rect = el.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const nx = Math.max(-1, Math.min(1, ((clientX - rect.left) / rect.width) * 2 - 1));
+      const ny = Math.max(-1, Math.min(1, ((clientY - rect.top) / rect.height) * 2 - 1));
+      const rotY = (nx * 12).toFixed(2);
+      const rotX = (-ny * 12).toFixed(2);
+      const gx = (((nx + 1) / 2) * 100).toFixed(1) + '%';
+      const gy = (((ny + 1) / 2) * 100).toFixed(1) + '%';
+      el.classList.add('is-tilting');
+      el.style.transform = `perspective(420px) rotateX(${rotX}deg) rotateY(${rotY}deg) scale(1.05)`;
+      el.style.setProperty('--glint-x', gx);
+      el.style.setProperty('--glint-y', gy);
+    };
+
+    el.addEventListener('pointermove', (e) => updateTilt(e.clientX, e.clientY));
+    el.addEventListener('pointerleave', resetTilt);
+    el.addEventListener('pointercancel', resetTilt);
+    el.addEventListener('pointerup', resetTilt);
+    el.addEventListener('blur', resetTilt);
+    el.addEventListener('click', () => {
+      el.classList.remove('is-pulsed');
+      void el.offsetWidth;
+      el.classList.add('is-pulsed');
+      clearTimeout(pulseTimer);
+      pulseTimer = setTimeout(() => el.classList.remove('is-pulsed'), 520);
+      openBrandAboutModal(el);
+    });
+  });
+
+  document.querySelectorAll('[data-open-brand-about]').forEach((btn) => {
+    if (btn.dataset.brandBound === '1') return;
+    btn.dataset.brandBound = '1';
+    btn.addEventListener('click', () => openBrandAboutModal(btn));
+  });
+}
+
+function initBrandExperience() {
+  initEntryIntro();
+  initInteractiveEmblems();
+}
+
 window.PSRabek = {
   API_URL,
   COACH_WA_PHONE,
@@ -639,6 +859,8 @@ window.PSRabek = {
   openPrestasiDocViewer,
   formatWaPhone,
   openConfirmModal,
+  openBrandAboutModal,
+  initBrandExperience,
   initOfflineBanner,
   initPasswordToggles,
   renderSkeletonRows,

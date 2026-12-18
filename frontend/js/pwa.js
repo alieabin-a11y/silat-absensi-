@@ -2,10 +2,15 @@
 (function () {
   'use strict';
 
-  // 1. Registrasi Service Worker & deteksi pembaruan otomatis
+  // 1. Registrasi Service Worker & deteksi pembaruan otomatis (hanya lewati akuisisi controller pertama)
   if ('serviceWorker' in navigator) {
     let refreshing = false;
+    let hadController = Boolean(navigator.serviceWorker.controller);
     navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController) {
+        hadController = true;
+        return;
+      }
       if (refreshing) return;
       refreshing = true;
       window.location.reload();
@@ -49,7 +54,7 @@
     banner.innerHTML = `
       <div class="pwa-banner-row">
         <div class="pwa-banner-brand">
-          <img src="icons/icon-192.png?v=2" alt="Logo PS. RaBek" class="pwa-banner-icon" width="36" height="36">
+          <img src="icons/icon-192.png?v=3" alt="Logo ISMD Putra Setia" class="pwa-banner-icon" width="36" height="36">
           <div style="min-width: 0;">
             <div class="pwa-banner-title">Pasang PS. RaBek di HP</div>
             <div class="pwa-banner-desc">Akses lebih cepat dari layar utama</div>

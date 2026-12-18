@@ -305,6 +305,7 @@ const btnCloseVerifyPrestasiModal = document.getElementById('btnCloseVerifyPrest
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof initOfflineBanner === 'function') initOfflineBanner();
   if (typeof initPasswordToggles === 'function') initPasswordToggles();
+  if (typeof initBrandExperience === 'function') initBrandExperience();
 
   if (currentUser.token && currentUser.nama) {
     initDashboard();

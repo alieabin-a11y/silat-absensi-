@@ -176,6 +176,7 @@ function setBiodataDirty(dirty) {
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof initOfflineBanner === 'function') initOfflineBanner();
   if (typeof initPasswordToggles === 'function') initPasswordToggles();
+  if (typeof initBrandExperience === 'function') initBrandExperience();
 
   const todayMax = getTodayLocalYMD();
   if (bioTanggalLahir) bioTanggalLahir.max = todayMax;
