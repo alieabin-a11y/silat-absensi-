@@ -16,11 +16,45 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="PS. RaBek">
 
-  <link rel="stylesheet" href="css/style.css?v=6.4">
+  <link rel="stylesheet" href="css/style.css?v=6.5">
+  <style>
+    html.intro-done #psIntroOverlay { display: none !important; }
+    #psIntroOverlay { position: fixed; inset: 0; z-index: 10200; background: #FAF8F5; }
+  </style>
+  <script>
+    (function () {
+      try {
+        var rm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (rm || sessionStorage.getItem('ps_rabek_intro_seen') === '1') {
+          document.documentElement.classList.add('intro-done');
+        }
+      } catch (e) {}
+    })();
+  </script>
   <!-- html5-qrcode pinned version 2.3.8 -->
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
 </head>
 <body class="is-auth-view">
+
+  <!-- Paint-First Interactive Brand Splash Screen (Frame 0, Zero Double-Flash) -->
+  <div id="psIntroOverlay" class="ps-intro-overlay" role="presentation">
+    <div class="ps-splash-flood" aria-hidden="true"></div>
+    <div class="ps-splash-halo" aria-hidden="true"></div>
+    <div class="ps-splash-shards" aria-hidden="true">
+      <span class="ps-shard ps-shard-1"></span>
+      <span class="ps-shard ps-shard-2"></span>
+      <span class="ps-shard ps-shard-3"></span>
+    </div>
+    <div class="ps-intro-card">
+      <div class="ps-intro-medallion">
+        <img src="img/logo-ps.png?v=3" alt="" class="ps-intro-emblem" width="84" height="84" decoding="sync" fetchpriority="high">
+        <span class="ps-intro-sheen" aria-hidden="true"></span>
+      </div>
+      <div class="ps-intro-title">ISMD Putra Setia</div>
+      <div class="ps-intro-sub">Perguruan Silat Nasional • Kp. Rawa Bebek</div>
+    </div>
+    <div class="ps-intro-skip">Ketuk untuk langsung masuk</div>
+  </div>
 
   <!-- Floating Toast Notification (untuk Mode Cepat / Fast Scan) -->
   <div id="toastContainer" class="toast-container" role="status" aria-live="polite" aria-atomic="true"></div>
@@ -652,7 +686,7 @@
     </button>
   </nav>
 
-  <script src="js/common.js?v=2.5"></script>
+  <script src="js/common.js?v=2.6"></script>
   <script src="js/charts.js?v=1.0"></script>
   <script src="js/app.js?v=5.2"></script>
   <script src="js/pwa.js?v=2.7"></script>

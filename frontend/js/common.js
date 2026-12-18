@@ -626,29 +626,22 @@ function prefersReducedMotion() {
 }
 
 function initEntryIntro() {
-  if (prefersReducedMotion()) return;
-  try {
-    if (sessionStorage.getItem('ps_rabek_intro_seen') === '1') return;
-  } catch (e) {}
+  const overlay = document.getElementById('psIntroOverlay');
+  if (!overlay || overlay.dataset.introBound === '1') return;
 
-  if (document.getElementById('psIntroOverlay')) return;
+  const shouldSkip = document.documentElement.classList.contains('intro-done') ||
+    prefersReducedMotion() ||
+    (() => {
+      try { return sessionStorage.getItem('ps_rabek_intro_seen') === '1'; } catch (e) { return false; }
+    })();
 
-  const overlay = document.createElement('div');
-  overlay.id = 'psIntroOverlay';
-  overlay.className = 'ps-intro-overlay';
-  overlay.setAttribute('role', 'presentation');
-  overlay.innerHTML = `
-    <div class="ps-intro-card">
-      <div class="ps-intro-medallion">
-        <img src="img/logo-ps.png?v=3" alt="" class="ps-intro-emblem" width="84" height="84">
-        <span class="ps-intro-sheen" aria-hidden="true"></span>
-      </div>
-      <div class="ps-intro-title">ISMD Putra Setia</div>
-      <div class="ps-intro-sub">Perguruan Silat Nasional • Kp. Rawa Bebek</div>
-    </div>
-    <div class="ps-intro-skip">Ketuk untuk langsung masuk</div>
-  `;
-  document.body.appendChild(overlay);
+  if (shouldSkip) {
+    document.documentElement.classList.add('intro-done');
+    if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+    return;
+  }
+
+  overlay.dataset.introBound = '1';
 
   let dismissed = false;
   let autoTimer = null;
@@ -666,9 +659,10 @@ function initEntryIntro() {
     overlay.classList.add('is-leaving');
     overlay.setAttribute('aria-hidden', 'true');
     removeTimer = setTimeout(() => {
+      document.documentElement.classList.add('intro-done');
       if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
       clearTimeout(removeTimer);
-    }, 280);
+    }, 380);
   }
 
   function onKey(e) {
@@ -680,7 +674,7 @@ function initEntryIntro() {
 
   overlay.addEventListener('click', dismiss);
   document.addEventListener('keydown', onKey);
-  autoTimer = setTimeout(dismiss, 1050);
+  autoTimer = setTimeout(dismiss, 1620);
 }
 
 let activeBrandAboutCleanup = null;
@@ -838,6 +832,9 @@ function initBrandExperience() {
   initEntryIntro();
   initInteractiveEmblems();
 }
+
+// Ikat controller splash segera saat script dimuat agar tidak terhambat script eksternal defer (mis. html5-qrcode)
+initEntryIntro();
 
 window.PSRabek = {
   API_URL,

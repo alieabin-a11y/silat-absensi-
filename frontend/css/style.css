@@ -474,7 +474,6 @@ input[type="radio"]:not(:disabled) {
   will-change: transform;
   transform-style: preserve-3d;
   transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease;
-  animation: emblemEnter 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .auth-emblem-interactive.is-tilting {
@@ -3356,43 +3355,154 @@ textarea.form-control {
 @keyframes toastIn { from { opacity: 0; transform: translateY(-14px) scale(0.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes toastOut { from { opacity: 1; transform: translateY(0) scale(1); } to { opacity: 0; transform: translateY(-14px) scale(0.96); } }
 @keyframes skeletonPulse { 0%, 100% { opacity: 0.52; } 50% { opacity: 1; } }
-@keyframes emblemEnter { from { opacity: 0; transform: scale(0.84) translateY(6px); } to { opacity: 1; transform: scale(1) translateY(0); } }
 @keyframes emblemPulseRing { 0% { box-shadow: 0 0 0 0 rgba(232, 197, 90, 0.65); } 100% { box-shadow: 0 0 0 16px rgba(232, 197, 90, 0); } }
 @keyframes introSheen { 0% { transform: translateX(-140%) rotate(25deg); } 100% { transform: translateX(180%) rotate(25deg); } }
-@keyframes introCardIn { from { opacity: 0; transform: scale(0.9) translateY(10px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+@keyframes splashBadgeIn {
+  0% { opacity: 0; transform: scale(0.56); }
+  70% { opacity: 1; transform: scale(1.06); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes splashHaloPulse {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.82); }
+  28% { opacity: 0.92; transform: translate(-50%, -50%) scale(1.22); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(2.85); }
+}
+@keyframes splashFloodExpand {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.05); }
+  18% { opacity: 1; transform: translate(-50%, -50%) scale(0.14); }
+  100% { opacity: 1; transform: translate(-50%, -50%) scale(1.08); }
+}
+@keyframes splashTextRise {
+  0% { opacity: 0; transform: translateY(10px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+@keyframes splashShardZoom {
+  0% { opacity: 0; transform: scale(0.68) rotate(-26deg); }
+  30% { opacity: 0.65; }
+  100% { opacity: 0; transform: scale(2.45) rotate(-26deg); }
+}
 
 /* =========================================================
-   ENTRY INTRO SPLASH & BRAND ABOUT MODAL
+   ENTRY INTRO SPLASH (4-STAGE PAINT-FIRST) & BRAND ABOUT MODAL
    ========================================================= */
+
+html.intro-done .ps-intro-overlay {
+  display: none !important;
+}
 
 .ps-intro-overlay {
   position: fixed;
   inset: 0;
   z-index: 10200;
-  background: radial-gradient(circle at 50% 42%, #3B080B 0%, #160A0B 66%);
+  background: var(--sheet-bg);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   padding: 24px;
+  overflow: hidden;
   cursor: pointer;
   user-select: none;
   opacity: 1;
-  transition: opacity 0.26s ease, transform 0.26s ease;
+  transition: opacity 0.34s ease 0.04s;
+}
+
+.ps-splash-flood {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 150vmax;
+  height: 150vmax;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 45%, #7B1317 0%, #4A090C 48%, #160A0B 100%);
+  transform: translate(-50%, -50%) scale(0.05);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 1;
+  will-change: transform, opacity;
+  animation: splashFloodExpand 0.56s cubic-bezier(0.65, 0, 0.35, 1) 0.52s forwards;
+}
+
+.ps-splash-halo {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  border: 4px solid rgba(123, 19, 23, 0.68);
+  box-shadow: 0 0 36px rgba(123, 19, 23, 0.42), inset 0 0 24px rgba(232, 197, 90, 0.42);
+  transform: translate(-50%, -50%) scale(0.82);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 2;
+  will-change: transform, opacity;
+  animation: splashHaloPulse 0.52s cubic-bezier(0.22, 1, 0.36, 1) 0.24s forwards;
+}
+
+.ps-splash-shards {
+  position: absolute;
+  inset: -20%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 28px;
+  pointer-events: none;
+  z-index: 4;
+  opacity: 0;
+  transform: scale(0.68) rotate(-26deg);
+  will-change: transform, opacity;
+}
+
+.ps-shard {
+  display: block;
+  width: 140%;
+  margin-left: -20%;
+  border-radius: 4px;
+}
+
+.ps-shard-1 {
+  height: 78px;
+  background: linear-gradient(90deg, rgba(232, 197, 90, 0.08) 0%, rgba(232, 197, 90, 0.34) 50%, rgba(232, 197, 90, 0.08) 100%);
+}
+
+.ps-shard-2 {
+  height: 112px;
+  background: linear-gradient(90deg, rgba(168, 32, 41, 0.14) 0%, rgba(168, 32, 41, 0.48) 50%, rgba(168, 32, 41, 0.14) 100%);
+}
+
+.ps-shard-3 {
+  height: 64px;
+  background: linear-gradient(90deg, rgba(255, 248, 225, 0.06) 0%, rgba(255, 248, 225, 0.26) 50%, rgba(255, 248, 225, 0.06) 100%);
 }
 
 .ps-intro-overlay.is-leaving {
   opacity: 0;
-  transform: scale(1.03);
   pointer-events: none;
 }
 
+.ps-intro-overlay.is-leaving .ps-splash-shards {
+  animation: splashShardZoom 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.ps-intro-overlay.is-leaving .ps-intro-card {
+  opacity: 0;
+  transform: scale(1.2);
+}
+
+.ps-intro-overlay.is-leaving .ps-intro-skip {
+  opacity: 0;
+}
+
 .ps-intro-card {
+  position: relative;
+  z-index: 3;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   text-align: center;
-  animation: introCardIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: opacity 0.28s ease, transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .ps-intro-medallion {
@@ -3401,13 +3511,13 @@ textarea.form-control {
   border-radius: 50%;
   background: radial-gradient(circle at 38% 30%, #7D171C 0%, #4E090D 66%, #2C0406 100%);
   border: 2.5px solid var(--accent-bright);
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55), 0 0 0 6px rgba(212, 175, 55, 0.16);
+  box-shadow: 0 18px 44px rgba(22, 10, 11, 0.42), 0 0 0 6px rgba(212, 175, 55, 0.18);
   display: flex;
   align-items: center;
   justify-content: center;
   position: relative;
   overflow: hidden;
-  margin-bottom: 18px;
+  animation: splashBadgeIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.02s both;
 }
 
 .ps-intro-emblem {
@@ -3426,33 +3536,50 @@ textarea.form-control {
   left: -20%;
   width: 55%;
   height: 160%;
-  background: linear-gradient(90deg, rgba(255, 248, 225, 0) 0%, rgba(255, 244, 196, 0.44) 50%, rgba(255, 248, 225, 0) 100%);
+  background: linear-gradient(90deg, rgba(255, 248, 225, 0) 0%, rgba(255, 244, 196, 0.48) 50%, rgba(255, 248, 225, 0) 100%);
   z-index: 2;
   pointer-events: none;
-  animation: introSheen 0.78s ease-out 0.14s 1 both;
+  animation: introSheen 0.62s ease-out 0.72s 1 both;
 }
 
 .ps-intro-title {
+  position: absolute;
+  top: calc(100% + 20px);
+  left: 50%;
+  width: min(320px, calc(100vw - 48px));
+  margin-left: calc(min(320px, calc(100vw - 48px)) / -2);
   font-size: 1.26rem;
   font-weight: 800;
   color: #FFFFFF;
   letter-spacing: -0.02em;
   line-height: 1.2;
+  opacity: 0;
+  animation: splashTextRise 0.34s cubic-bezier(0.22, 1, 0.36, 1) 0.76s forwards;
 }
 
 .ps-intro-sub {
+  position: absolute;
+  top: calc(100% + 52px);
+  left: 50%;
+  width: min(340px, calc(100vw - 48px));
+  margin-left: calc(min(340px, calc(100vw - 48px)) / -2);
   font-size: 0.78rem;
   font-weight: 600;
   color: #F2DB94;
-  margin-top: 5px;
+  opacity: 0;
+  animation: splashTextRise 0.34s cubic-bezier(0.22, 1, 0.36, 1) 0.84s forwards;
 }
 
 .ps-intro-skip {
   position: absolute;
   bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+  z-index: 3;
   font-size: 0.74rem;
   font-weight: 600;
-  color: rgba(255, 248, 225, 0.72);
+  color: rgba(255, 248, 225, 0.74);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  animation: splashTextRise 0.3s ease 0.86s forwards;
 }
 
 .brand-about-dialog {
