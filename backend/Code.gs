@@ -87,7 +87,7 @@ function doPost(e) {
 function doGet(e) {
   return jsonResponse(true, 'ok', 'Absensi Silat API aktif.', {
     app: 'Absensi Putra Setia Rawa Bebek',
-    version: '2.1.0'
+    version: '2.2.0'
   });
 }
 

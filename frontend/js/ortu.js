@@ -6,6 +6,9 @@
  * Aturan keamanan: bebas dari nominal uang dan PIN tidak ditampilkan kembali.
  */
 
+const PARENT_VIEW_CACHE_PREFIX = 'ps_parent_view_v1_';
+const PARENT_VIEW_CACHE_TTL_MS = 90 * 1000;
+
 let parentAuth = {
   idSiswa: localStorage.getItem('parent_id_siswa') || null,
   pin: localStorage.getItem('parent_pin') || null
@@ -17,8 +20,11 @@ let lastParentModalTriggerEl = null;
 let parentPrestasiModalSeq = 0;
 let parentPhotoLoadSeq = 0;
 let parentSessionGen = 0;
+let parentMutationGen = 0;
 let isPhotoMutating = false;
+let isBiodataSaving = false;
 let isBiodataDirty = false;
+let isBiodataEditMode = false;
 let biodataDraftRev = 0;
 
 // DOM Elements - Login & Header
@@ -96,6 +102,19 @@ const biodataProgressLabel = document.getElementById('biodataProgressLabel');
 const biodataDonutChart = document.getElementById('biodataDonutChart');
 const biodataProgressHint = document.getElementById('biodataProgressHint');
 const biodataDirtyPill = document.getElementById('biodataDirtyPill');
+const btnToggleBiodataEdit = document.getElementById('btnToggleBiodataEdit');
+const btnToggleBiodataEditText = document.getElementById('btnToggleBiodataEditText');
+const biodataViewMode = document.getElementById('biodataViewMode');
+const viewBioNama = document.getElementById('viewBioNama');
+const viewBioPanggilan = document.getElementById('viewBioPanggilan');
+const viewBioJenisKelamin = document.getElementById('viewBioJenisKelamin');
+const viewBioTtl = document.getElementById('viewBioTtl');
+const viewBioNoHpWali = document.getElementById('viewBioNoHpWali');
+const viewBioSekolah = document.getElementById('viewBioSekolah');
+const viewBioKelas = document.getElementById('viewBioKelas');
+const viewBioAlamat = document.getElementById('viewBioAlamat');
+const viewBioUpdatedAt = document.getElementById('viewBioUpdatedAt');
+const btnCancelBiodataEdit = document.getElementById('btnCancelBiodataEdit');
 const bioReadonlyId = document.getElementById('bioReadonlyId');
 const bioReadonlyTingkatan = document.getElementById('bioReadonlyTingkatan');
 const bioReadonlyGabung = document.getElementById('bioReadonlyGabung');
@@ -165,6 +184,75 @@ function getTodayLocalYMD() {
   return `${y}-${m}-${d}`;
 }
 
+function isParentUnpaidState(statusBayar) {
+  return statusBayar === 'Belum' || statusBayar === 'Sebagian';
+}
+
+function readParentViewCache(idSiswa) {
+  if (!idSiswa) return null;
+  try {
+    const raw = sessionStorage.getItem(PARENT_VIEW_CACHE_PREFIX + idSiswa);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !parsed.data || !parsed.savedAt) return null;
+    if ((Date.now() - parsed.savedAt) > PARENT_VIEW_CACHE_TTL_MS) {
+      sessionStorage.removeItem(PARENT_VIEW_CACHE_PREFIX + idSiswa);
+      return null;
+    }
+    return parsed.data;
+  } catch (err) {
+    return null;
+  }
+}
+
+function writeParentViewCache(idSiswa, data) {
+  if (!idSiswa || !data) return;
+  try {
+    sessionStorage.setItem(PARENT_VIEW_CACHE_PREFIX + idSiswa, JSON.stringify({
+      savedAt: Date.now(),
+      data: data
+    }));
+  } catch (err) {
+    // Abaikan jika sessionStorage penuh atau dibatasi
+  }
+}
+
+function clearParentViewCache(idSiswa) {
+  if (!idSiswa) return;
+  try {
+    sessionStorage.removeItem(PARENT_VIEW_CACHE_PREFIX + idSiswa);
+  } catch (err) {}
+}
+
+function formatBirthDateIndo(ymd) {
+  if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(String(ymd).trim())) return String(ymd || '').trim();
+  const bulan = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  const parts = String(ymd).trim().split('-');
+  const y = parseInt(parts[0], 10);
+  const m = parseInt(parts[1], 10) - 1;
+  const d = parseInt(parts[2], 10);
+  if (isNaN(y) || isNaN(m) || isNaN(d) || !bulan[m]) return String(ymd);
+  return `${d} ${bulan[m]} ${y}`;
+}
+
+function setBiodataEditMode(editing) {
+  isBiodataEditMode = Boolean(editing);
+  if (biodataViewMode) biodataViewMode.classList.toggle('hidden', isBiodataEditMode);
+  if (formParentBiodata) formParentBiodata.classList.toggle('hidden', !isBiodataEditMode);
+  if (btnToggleBiodataEdit) {
+    btnToggleBiodataEdit.classList.toggle('hidden', isBiodataEditMode);
+    btnToggleBiodataEdit.setAttribute('aria-expanded', isBiodataEditMode ? 'true' : 'false');
+  }
+  if (isBiodataEditMode) {
+    if (biodataFormAlert) biodataFormAlert.style.display = 'none';
+    if (bioNama && typeof bioNama.focus === 'function') {
+      requestAnimationFrame(() => bioNama.focus());
+    }
+  } else {
+    setBiodataDirty(false);
+  }
+}
+
 function setBiodataDirty(dirty) {
   const wasDirty = isBiodataDirty;
   isBiodataDirty = Boolean(dirty);
@@ -200,7 +288,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   if (parentAuth.idSiswa && parentAuth.pin) {
-    loadParentPortal(parentAuth.idSiswa, parentAuth.pin, false);
+    loadParentPortal(parentAuth.idSiswa, parentAuth.pin, false, { allowCache: true });
   } else {
     showParentLogin();
   }
@@ -288,6 +376,37 @@ document.addEventListener('DOMContentLoaded', () => {
     formParentBiodata.addEventListener('change', () => {
       biodataDraftRev++;
       setBiodataDirty(true);
+    });
+  }
+
+  if (btnToggleBiodataEdit) {
+    btnToggleBiodataEdit.addEventListener('click', () => {
+      if (typeof triggerHaptic === 'function') triggerHaptic(8);
+      if (cachedParentData && cachedParentData.siswa) {
+        fillBiodataFormInputs(cachedParentData.siswa);
+      }
+      setBiodataEditMode(true);
+    });
+  }
+
+  if (btnCancelBiodataEdit) {
+    btnCancelBiodataEdit.addEventListener('click', async () => {
+      if (isBiodataSaving) return;
+      if (isBiodataDirty) {
+        const discard = await openConfirmModal({
+          title: 'Batalkan Perubahan?',
+          message: 'Perubahan biodata yang belum disimpan akan dibatalkan.',
+          confirmText: 'Ya, Batalkan',
+          cancelText: 'Lanjut Edit',
+          variant: 'danger'
+        });
+        if (!discard || isBiodataSaving) return;
+      }
+      if (cachedParentData && cachedParentData.siswa) {
+        renderParentBiodata(cachedParentData.siswa);
+      } else {
+        setBiodataEditMode(false);
+      }
     });
   }
 
@@ -409,7 +528,7 @@ function showParentLogin(clearPin = false) {
   if (btnDeleteStudentPhoto) btnDeleteStudentPhoto.disabled = false;
   renderAvatarVisual(parentHeroAvatar, null, '');
   renderAvatarVisual(bioCardAvatar, null, '');
-  setBiodataDirty(false);
+  setBiodataEditMode(false);
   if (clearPin && inputStudentPin) {
     inputStudentPin.value = '';
   }
@@ -445,7 +564,9 @@ async function handleParentLogout() {
     if (parentAuth.idSiswa && typeof clearCachedStudentPhoto === 'function') {
       clearCachedStudentPhoto('parent', parentAuth.idSiswa);
     }
+    clearParentViewCache(parentAuth.idSiswa);
     parentSessionGen++;
+    parentMutationGen++;
     parentPhotoLoadSeq++;
     isPhotoMutating = false;
     localStorage.removeItem('parent_id_siswa');
@@ -459,7 +580,9 @@ async function handleParentLogout() {
 
 // Muat Data Portal
 
-async function loadParentPortal(idSiswa, pin, saveToStorage = false) {
+async function loadParentPortal(idSiswa, pin, saveToStorage = false, opts = {}) {
+  const allowOfflineFallback = Boolean(opts && opts.allowCache);
+  const reqGen = parentSessionGen;
   try {
     const response = await fetch(API_URL, {
       method: 'POST',
@@ -472,6 +595,7 @@ async function loadParentPortal(idSiswa, pin, saveToStorage = false) {
     });
 
     const res = await response.json();
+    if (reqGen !== parentSessionGen) return false;
 
     if (res.ok && res.data) {
       if (saveToStorage) {
@@ -480,6 +604,7 @@ async function loadParentPortal(idSiswa, pin, saveToStorage = false) {
       }
       parentAuth.idSiswa = idSiswa;
       parentAuth.pin = pin;
+      writeParentViewCache(idSiswa, res.data);
 
       renderParentPortal(res.data);
 
@@ -491,6 +616,7 @@ async function loadParentPortal(idSiswa, pin, saveToStorage = false) {
       }
       return true;
     } else {
+      clearParentViewCache(idSiswa);
       loginParentAlert.className = 'feedback-card feedback-danger';
       loginParentAlert.textContent = res.message || 'ID atau PIN salah.';
       loginParentAlert.style.display = 'block';
@@ -502,6 +628,19 @@ async function loadParentPortal(idSiswa, pin, saveToStorage = false) {
       return false;
     }
   } catch (err) {
+    if (reqGen !== parentSessionGen) return false;
+    if (allowOfflineFallback) {
+      const cached = readParentViewCache(idSiswa);
+      if (cached && cached.siswa) {
+        renderParentPortal(cached);
+        const initialHash = (window.location && window.location.hash) ? window.location.hash.replace('#', '') : '';
+        if (!cached.isNonaktif && ['paneOrtuAbsensi', 'paneOrtuPrestasi', 'paneOrtuBiodata'].includes(initialHash)) {
+          switchParentTab(initialHash);
+        }
+        showParentToast('warning', 'Mode Offline', 'Menampilkan data tersimpan terakhir (belum terverifikasi ulang).');
+        return true;
+      }
+    }
     loginParentAlert.className = 'feedback-card feedback-danger';
     loginParentAlert.textContent = 'Gagal menghubungi server. Periksa koneksi internet Anda lalu coba lagi.';
     loginParentAlert.style.display = 'block';
@@ -512,12 +651,14 @@ async function loadParentPortal(idSiswa, pin, saveToStorage = false) {
 
 // Render Tampilan Dashboard & Charts
 
-function renderParentPortal(data) {
+function renderParentPortal(data, opts = {}) {
+  const isBackgroundSync = Boolean(opts && opts.isBackgroundSync);
   const prevStudentId = cachedParentData && cachedParentData.siswa ? cachedParentData.siswa.idSiswa : null;
   const s = data.siswa;
   const isAccountSwitch = Boolean(s && s.idSiswa && prevStudentId !== s.idSiswa);
   if (isAccountSwitch) {
     parentSessionGen++;
+    parentMutationGen++;
     parentPhotoLoadSeq++;
     isPhotoMutating = false;
   }
@@ -605,7 +746,7 @@ function renderParentPortal(data) {
 
   // Pemberitahuan Kas Belum Lunas (Ringkas & Tanpa Nominal Uang)
   const list = data.riwayat || [];
-  const unpaidCount = list.filter(item => item.statusBayar === 'Belum').length;
+  const unpaidCount = list.filter(item => isParentUnpaidState(item.statusBayar)).length;
   if (parentUnpaidNotice && parentUnpaidNoticeText) {
     if (unpaidCount > 0) {
       parentUnpaidNotice.style.display = 'flex';
@@ -618,7 +759,12 @@ function renderParentPortal(data) {
 
   renderParentHistory();
   renderParentPrestasi();
-  renderParentBiodata(s);
+  if (isBackgroundSync && !isAccountSwitch && isBiodataEditMode && isBiodataDirty) {
+    renderBiodataViewMode(s);
+    updateBiodataCompleteness(s);
+  } else {
+    renderParentBiodata(s, { keepMode: isBackgroundSync && !isAccountSwitch && isBiodataEditMode });
+  }
   syncParentStudentPhoto(s);
 
   if (typeof syncSlidingIndicator === 'function') {
@@ -725,7 +871,9 @@ async function handleStudentPhotoSelected(e) {
     if (reqGen !== parentSessionGen || parentAuth.idSiswa !== ownerId) return;
 
     if (res && res.ok && res.data && res.data.siswa) {
+      parentMutationGen++;
       cachedParentData.siswa = res.data.siswa;
+      writeParentViewCache(ownerId, cachedParentData);
       if (typeof setCachedStudentPhoto === 'function') {
         setCachedStudentPhoto('parent', res.data.siswa.idSiswa, res.data.siswa.fotoRev, prepared.dataUrl);
       }
@@ -733,7 +881,10 @@ async function handleStudentPhotoSelected(e) {
       if (bioLastUpdatedText && res.data.siswa.updatedAt) {
         bioLastUpdatedText.textContent = `Diperbarui: ${res.data.siswa.updatedAt} WIB`;
       }
-      showParentToast('success', 'Foto Tersimpan', 'Foto privat ananda tampil di kartu anggota & portal pelatih.');
+      if (viewBioUpdatedAt && res.data.siswa.updatedAt) {
+        viewBioUpdatedAt.textContent = `Diperbarui ${res.data.siswa.updatedAt} WIB`;
+      }
+      showParentToast('success', 'Foto Tersimpan', 'Foto profil ananda diperbarui.');
       if (typeof triggerGoldGlow === 'function') triggerGoldGlow(bioCardAvatar);
     } else {
       renderAvatarVisual(parentHeroAvatar, prevUrl, curSiswa.nama);
@@ -785,7 +936,9 @@ async function handleDeleteStudentPhoto() {
     const res = await parentApiRequest('parentDeleteFoto');
     if (reqGen !== parentSessionGen || parentAuth.idSiswa !== ownerId) return;
     if (res && res.ok && res.data && res.data.siswa) {
+      parentMutationGen++;
       cachedParentData.siswa = res.data.siswa;
+      writeParentViewCache(ownerId, cachedParentData);
       if (typeof clearCachedStudentPhoto === 'function') {
         clearCachedStudentPhoto('parent', ownerId);
       }
@@ -831,7 +984,7 @@ function renderParentHistory() {
   const list = (cachedParentData && cachedParentData.riwayat) || [];
   const filtered = list.filter(item => {
     if (currentParentFilter === 'hadir') return item.statusHadir === 'Hadir';
-    if (currentParentFilter === 'belum') return item.statusBayar === 'Belum';
+    if (currentParentFilter === 'belum') return isParentUnpaidState(item.statusBayar);
     return true;
   });
 
@@ -904,6 +1057,8 @@ function renderParentHistory() {
       let bayarHtml = '';
       if (item.statusBayar === 'Lunas') {
         bayarHtml = '<span class="history-pay-paid">Lunas</span>';
+      } else if (item.statusBayar === 'Sebagian') {
+        bayarHtml = '<span class="history-pay-partial">Sebagian</span>';
       } else if (item.statusBayar === 'Belum') {
         bayarHtml = '<span class="history-pay-unpaid">Belum Lunas</span>';
       }
@@ -948,7 +1103,7 @@ function renderParentPrestasi() {
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="6"></circle><path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11"></path></svg>
         </div>
         <div class="empty-state-title">Belum ada prestasi tercatat</div>
-        <div class="empty-state-desc">Jika ananda meraih juara atau mengikuti turnamen, unggah Sertifikat dan Surat Keterangan Prestasi di sini agar tersimpan rapi oleh pelatih.</div>
+        <div class="empty-state-desc">Unggah sertifikat dan surat keterangan turnamen ananda di sini.</div>
       </div>
     `;
     return;
@@ -1149,6 +1304,10 @@ async function handleSavePrestasi() {
     return;
   }
 
+  const ownerId = parentAuth.idSiswa;
+  const reqGen = parentSessionGen;
+  if (!ownerId) return;
+
   const modalSession = parentPrestasiModalSeq;
   const originalBtnText = btnSavePrestasi.textContent;
   btnSavePrestasi.disabled = true;
@@ -1164,6 +1323,7 @@ async function handleSavePrestasi() {
     if (rawSk) {
       skPrestasiFile = await preparePrestasiUploadFile(rawSk, 'Surat Keterangan Prestasi');
     }
+    if (reqGen !== parentSessionGen || parentAuth.idSiswa !== ownerId) return;
 
     if (modalSession === parentPrestasiModalSeq) {
       btnSavePrestasi.innerHTML = '<span class="spinner"></span> Mengunggah ke server...';
@@ -1180,8 +1340,10 @@ async function handleSavePrestasi() {
     if (skPrestasiFile) payload.skPrestasiFile = skPrestasiFile;
 
     const res = await parentApiRequest('parentSavePrestasi', payload);
+    if (reqGen !== parentSessionGen || parentAuth.idSiswa !== ownerId || !cachedParentData) return;
 
     if (res.ok && res.data && res.data.prestasi) {
+      parentMutationGen++;
       const saved = res.data.prestasi;
       if (!cachedParentData.prestasi) cachedParentData.prestasi = [];
       const idx = cachedParentData.prestasi.findIndex(p => p.idPrestasi === saved.idPrestasi);
@@ -1190,6 +1352,7 @@ async function handleSavePrestasi() {
       } else {
         cachedParentData.prestasi.unshift(saved);
       }
+      writeParentViewCache(ownerId, cachedParentData);
       renderParentPrestasi();
       if (modalSession === parentPrestasiModalSeq) {
         closePrestasiModal();
@@ -1201,7 +1364,7 @@ async function handleSavePrestasi() {
       showPrestasiFormError(res.message || 'Gagal menyimpan prestasi. Periksa kembali isian Anda.');
     }
   } catch (err) {
-    if (modalSession === parentPrestasiModalSeq) {
+    if (reqGen === parentSessionGen && parentAuth.idSiswa === ownerId && modalSession === parentPrestasiModalSeq) {
       showPrestasiFormError(err.message || 'Gagal mengunggah dokumen. Periksa koneksi internet Anda lalu coba lagi.');
     }
   } finally {
@@ -1213,6 +1376,10 @@ async function handleSavePrestasi() {
 }
 
 async function handleDeletePrestasi(item) {
+  const ownerId = parentAuth.idSiswa;
+  const reqGen = parentSessionGen;
+  if (!ownerId) return;
+
   const agreed = await openConfirmModal({
     title: 'Hapus Data Prestasi',
     message: `Hapus catatan prestasi "${item.namaTurnamen}" (${item.peringkat}) beserta dokumen yang diunggah?`,
@@ -1220,32 +1387,66 @@ async function handleDeletePrestasi(item) {
     cancelText: 'Batal',
     variant: 'danger'
   });
-  if (!agreed) return;
+  if (!agreed || reqGen !== parentSessionGen || parentAuth.idSiswa !== ownerId) return;
 
   try {
     const res = await parentApiRequest('parentDeletePrestasi', { idPrestasi: item.idPrestasi });
+    if (reqGen !== parentSessionGen || parentAuth.idSiswa !== ownerId || !cachedParentData) return;
     if (res.ok) {
+      parentMutationGen++;
       cachedParentData.prestasi = (cachedParentData.prestasi || []).filter(p => p.idPrestasi !== item.idPrestasi);
+      writeParentViewCache(ownerId, cachedParentData);
       renderParentPrestasi();
       showParentToast('success', 'Prestasi Dihapus', 'Catatan prestasi berhasil dihapus.');
     } else {
       showParentToast('error', 'Gagal Menghapus', res.message || 'Tidak dapat menghapus prestasi.');
     }
   } catch (err) {
-    showParentToast('error', 'Koneksi Terputus', 'Periksa koneksi internet Anda lalu coba lagi.');
+    if (reqGen === parentSessionGen && parentAuth.idSiswa === ownerId) {
+      showParentToast('error', 'Koneksi Terputus', 'Periksa koneksi internet Anda lalu coba lagi.');
+    }
   }
 }
 
-// Tab 3: Biodata Anak
+// Tab 3: Biodata Anak (Mode Profil & Mode Edit)
 
-function renderParentBiodata(s) {
+function setViewField(el, val) {
+  if (!el) return;
+  const clean = String(val || '').trim();
+  if (clean) {
+    el.textContent = clean;
+    el.classList.remove('is-empty');
+  } else {
+    el.textContent = 'Belum diisi';
+    el.classList.add('is-empty');
+  }
+}
+
+function renderBiodataViewMode(s) {
   if (!s) return;
-  if (bioCardName) bioCardName.textContent = s.nama || 'Biodata Ananda';
-  if (bioReadonlyId) bioReadonlyId.textContent = s.idSiswa || '-';
-  if (bioReadonlyTingkatan) bioReadonlyTingkatan.textContent = s.tingkatan || 'Belum diisi pelatih';
-  if (bioReadonlyGabung) bioReadonlyGabung.textContent = s.tglGabung ? formatTanggalIndo(s.tglGabung) : '-';
-  if (bioReadonlyStatus) bioReadonlyStatus.textContent = s.status || '-';
+  setViewField(viewBioNama, s.nama);
+  setViewField(viewBioPanggilan, s.panggilan);
+  setViewField(viewBioJenisKelamin, s.jenisKelamin);
 
+  const tempat = String(s.tempatLahir || '').trim();
+  const tgl = s.tanggalLahir ? formatBirthDateIndo(s.tanggalLahir) : '';
+  const ttlCombined = tempat && tgl ? `${tempat}, ${tgl}` : (tempat || tgl);
+  setViewField(viewBioTtl, ttlCombined);
+
+  setViewField(viewBioNoHpWali, s.noHpWali);
+  setViewField(viewBioSekolah, s.sekolah);
+  setViewField(viewBioKelas, s.kelas);
+  setViewField(viewBioAlamat, s.alamat);
+
+  if (viewBioUpdatedAt) {
+    viewBioUpdatedAt.textContent = s.updatedAt
+      ? `Diperbarui ${s.updatedAt} WIB`
+      : '';
+  }
+}
+
+function fillBiodataFormInputs(s) {
+  if (!s) return;
   if (bioNama) bioNama.value = s.nama || '';
   if (bioPanggilan) bioPanggilan.value = s.panggilan || '';
   if (bioJenisKelamin) bioJenisKelamin.value = s.jenisKelamin || '';
@@ -1259,11 +1460,26 @@ function renderParentBiodata(s) {
   if (bioLastUpdatedText) {
     bioLastUpdatedText.textContent = s.updatedAt
       ? `Diperbarui: ${s.updatedAt} WIB`
-      : 'Belum pernah diperbarui.';
+      : '';
   }
+}
+
+function renderParentBiodata(s, opts = {}) {
+  if (!s) return;
+  if (bioCardName) bioCardName.textContent = s.nama || 'Biodata Ananda';
+  if (bioReadonlyId) bioReadonlyId.textContent = s.idSiswa || '-';
+  if (bioReadonlyTingkatan) bioReadonlyTingkatan.textContent = s.tingkatan || 'Belum diisi pelatih';
+  if (bioReadonlyGabung) bioReadonlyGabung.textContent = s.tglGabung ? formatTanggalIndo(s.tglGabung) : '-';
+  if (bioReadonlyStatus) bioReadonlyStatus.textContent = s.status || '-';
+
+  renderBiodataViewMode(s);
+  fillBiodataFormInputs(s);
 
   setBiodataDirty(false);
   updateBiodataCompleteness(s);
+  if (!opts.keepMode) {
+    setBiodataEditMode(false);
+  }
 }
 
 function updateBiodataCompleteness(s) {
@@ -1278,6 +1494,9 @@ function updateBiodataCompleteness(s) {
 
   if (biodataProgressLabel) {
     biodataProgressLabel.textContent = `${filledCount}/${totalCount} terisi`;
+  }
+  if (btnToggleBiodataEditText) {
+    btnToggleBiodataEditText.textContent = isComplete ? 'Edit' : 'Lengkapi';
   }
   if (window.PSCharts && biodataDonutChart) {
     window.PSCharts.renderDonutGauge(biodataDonutChart, {
@@ -1295,7 +1514,7 @@ function updateBiodataCompleteness(s) {
     const remaining = totalCount - filledCount;
     biodataProgressHint.classList.toggle('hidden', isComplete);
     if (!isComplete) {
-      biodataProgressHint.textContent = `${remaining} kolom biodata belum diisi.`;
+      biodataProgressHint.textContent = `${remaining} kolom belum diisi.`;
     }
   }
 }
@@ -1338,8 +1557,14 @@ async function handleSaveBiodata(e) {
     }
   }
 
+  const ownerId = parentAuth.idSiswa;
+  const reqGen = parentSessionGen;
+  if (!ownerId || isBiodataSaving) return;
+
   const submittedRev = biodataDraftRev;
+  isBiodataSaving = true;
   btnSaveBiodata.disabled = true;
+  if (btnCancelBiodataEdit) btnCancelBiodataEdit.disabled = true;
   btnSaveBiodata.innerHTML = '<span class="spinner"></span> Menyimpan biodata...';
 
   try {
@@ -1354,37 +1579,60 @@ async function handleSaveBiodata(e) {
       kelas,
       alamat
     });
+    if (reqGen !== parentSessionGen || parentAuth.idSiswa !== ownerId || !cachedParentData) return;
 
     if (res.ok && res.data && res.data.siswa) {
+      parentMutationGen++;
       cachedParentData.siswa = res.data.siswa;
+      writeParentViewCache(ownerId, cachedParentData);
       updateProfileHeaderAndCard(res.data.siswa);
       if (!isBiodataDirty || biodataDraftRev === submittedRev) {
         renderParentBiodata(res.data.siswa);
+        if (biodataFormAlert) biodataFormAlert.style.display = 'none';
       } else {
+        renderBiodataViewMode(res.data.siswa);
         if (bioCardName) bioCardName.textContent = res.data.siswa.nama || 'Biodata Ananda';
         if (bioLastUpdatedText && res.data.siswa.updatedAt) {
-          bioLastUpdatedText.textContent = `Terakhir diperbarui: ${res.data.siswa.updatedAt} WIB`;
+          bioLastUpdatedText.textContent = `Diperbarui: ${res.data.siswa.updatedAt} WIB`;
         }
         updateBiodataCompleteness(res.data.siswa);
       }
-      showBiodataAlert('success', 'Biodata ananda berhasil disimpan.');
-      showParentToast('success', 'Biodata Tersimpan', 'Data terbaru ananda sudah tercatat di sistem.');
+      showParentToast('success', 'Biodata Tersimpan', 'Profil ananda berhasil diperbarui.');
       const savedS = res.data.siswa;
       const allNineFilled = [
         savedS.nama, savedS.panggilan, savedS.jenisKelamin, savedS.tempatLahir,
         savedS.tanggalLahir, savedS.noHpWali, savedS.sekolah, savedS.kelas, savedS.alamat
       ].every(v => String(v || '').trim().length > 0);
-      if (allNineFilled && typeof triggerGoldGlow === 'function') {
-        const memberCard = document.querySelector('#paneOrtuBiodata .member-digital-card');
-        if (memberCard) triggerGoldGlow(memberCard);
+      if (typeof triggerGoldGlow === 'function') {
+        if (biodataViewMode && !biodataViewMode.classList.contains('hidden')) {
+          triggerGoldGlow(biodataViewMode);
+        }
+        if (allNineFilled) {
+          const memberCard = document.querySelector('#paneOrtuBiodata .member-digital-card');
+          if (memberCard) triggerGoldGlow(memberCard);
+        }
       }
     } else {
-      showBiodataAlert('danger', res.message || 'Gagal menyimpan biodata. Periksa kembali isian Anda.');
+      const errMsg = res.message || 'Gagal menyimpan biodata. Periksa kembali isian Anda.';
+      if (isBiodataEditMode) {
+        showBiodataAlert('danger', errMsg);
+      } else {
+        showParentToast('error', 'Gagal Menyimpan', errMsg);
+      }
     }
   } catch (err) {
-    showBiodataAlert('danger', 'Koneksi internet terputus. Periksa jaringan Anda lalu coba simpan kembali.');
+    if (reqGen === parentSessionGen && parentAuth.idSiswa === ownerId) {
+      const netMsg = 'Koneksi internet terputus. Periksa jaringan Anda lalu coba simpan kembali.';
+      if (isBiodataEditMode) {
+        showBiodataAlert('danger', netMsg);
+      } else {
+        showParentToast('error', 'Koneksi Terputus', netMsg);
+      }
+    }
   } finally {
+    isBiodataSaving = false;
     btnSaveBiodata.disabled = false;
+    if (btnCancelBiodataEdit) btnCancelBiodataEdit.disabled = false;
     btnSaveBiodata.innerHTML = '<span>Simpan Biodata</span>';
   }
 }

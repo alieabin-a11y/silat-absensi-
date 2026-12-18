@@ -1588,6 +1588,16 @@ textarea.form-control {
   border-radius: 999px;
 }
 
+.history-pay-partial {
+  font-size: 0.71rem;
+  font-weight: 800;
+  color: #8A4500;
+  background: #FDF3DF;
+  border: 1px solid #EBD1A0;
+  padding: 2px 9px;
+  border-radius: 999px;
+}
+
 .history-empty-text {
   font-size: 0.84rem;
   color: var(--text-muted);
@@ -2010,6 +2020,29 @@ textarea.form-control {
   font-weight: 800;
 }
 
+.badge-partial {
+  background: #FDF3DF;
+  color: #8A4500;
+  border: 1px solid #EBD1A0;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+
+.badge-partial-inline {
+  display: inline-flex;
+  align-items: center;
+  background: #FDF3DF;
+  color: #8A4500;
+  border: 1px solid #EBD1A0;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.69rem;
+  font-weight: 800;
+  line-height: 1.4;
+}
+
 .btn-touch-badge {
   cursor: pointer;
   border: none;
@@ -2150,16 +2183,70 @@ textarea.form-control {
 }
 
 .rev-chart-readout {
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: var(--text-secondary);
   background: var(--sand-bg);
-  padding: 7px 11px;
-  border-radius: 11px;
+  padding: 10px 11px;
+  border-radius: 15px;
   margin-bottom: 12px;
   font-variant-numeric: tabular-nums;
-  line-height: 1.38;
 }
+
+.rev-readout-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.rev-readout-date {
+  font-size: 0.83rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.rev-readout-tag {
+  font-size: 0.69rem;
+  font-weight: 800;
+  color: var(--primary);
+  background: var(--primary-light);
+  padding: 2px 9px;
+  border-radius: 999px;
+}
+
+.rev-readout-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.rev-readout-cell {
+  background: var(--card-bg);
+  border-radius: 11px;
+  padding: 7px 8px;
+  min-width: 0;
+}
+
+.rev-readout-label {
+  display: block;
+  font-size: 0.64rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.rev-readout-val {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--text);
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+
+.rev-readout-val.is-in { color: var(--success); }
+.rev-readout-val.is-due { color: var(--danger); }
+.rev-readout-val.is-zero { color: var(--text-muted); }
 
 .rev-chart-plot {
   display: flex;
@@ -3897,6 +3984,238 @@ html.intro-done .ps-intro-overlay {
   color: #86EFAC;
 }
 
+.btn-icon-circle.is-spinning svg {
+  animation: spin 0.75s linear infinite;
+}
+
+.btn-icon-circle.is-done {
+  background: var(--success-bg);
+  color: var(--success);
+  border-color: var(--success-border);
+}
+
+/* =========================================================
+   PARTIAL PAYMENT SHEET & BIODATA READ-ONLY PROFILE MODE
+   ========================================================= */
+
+.pay-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  background: var(--sand-bg);
+  border-radius: 16px;
+  padding: 8px;
+  margin-bottom: 12px;
+}
+
+.pay-summary-tile {
+  background: var(--card-bg);
+  border-radius: 12px;
+  padding: 8px 6px;
+  text-align: center;
+  min-width: 0;
+}
+
+.pay-summary-label {
+  display: block;
+  font-size: 0.65rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.pay-summary-val {
+  display: block;
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: var(--text);
+  margin-top: 3px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.pay-summary-val.text-success { color: var(--success); }
+.pay-summary-val.text-danger { color: var(--danger); }
+
+.pay-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0 12px;
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.pay-divider::before,
+.pay-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.pay-quick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.pay-quick-chip {
+  flex: 1 1 auto;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1.5px solid transparent;
+  background: var(--sand-bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 0.14s, color 0.14s, border-color 0.14s;
+}
+
+.pay-quick-chip:hover {
+  background: var(--sand-hover);
+}
+
+.pay-quick-chip.is-selected {
+  background: var(--primary-light);
+  color: var(--primary);
+  border-color: var(--primary);
+}
+
+.sheet-heading-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.btn-edit-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(123, 19, 23, 0.22);
+  background: var(--primary-light);
+  color: var(--primary);
+  font-family: inherit;
+  font-size: 0.79rem;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 0.15s, transform 0.12s;
+}
+
+.btn-edit-pill:hover {
+  background: rgba(123, 19, 23, 0.14);
+}
+
+.btn-edit-pill:active {
+  transform: scale(0.96);
+}
+
+.biodata-view-list {
+  border-radius: 18px;
+}
+
+.biodata-view-section {
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  margin: 14px 2px 6px;
+}
+
+.biodata-view-section:first-child {
+  margin-top: 0;
+}
+
+.biodata-view-card {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  overflow: hidden;
+}
+
+.biodata-view-row {
+  padding: 11px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.biodata-view-card > .biodata-view-row + .biodata-view-row,
+.biodata-view-card > .biodata-view-row-2 + .biodata-view-row,
+.biodata-view-card > .biodata-view-row + .biodata-view-row-2 {
+  border-top: 1px solid var(--border);
+}
+
+.biodata-view-row-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.biodata-view-item {
+  padding: 11px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.biodata-view-item + .biodata-view-item {
+  border-left: 1px solid var(--border);
+}
+
+.biodata-view-label {
+  font-size: 0.71rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.biodata-view-val {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.38;
+  overflow-wrap: anywhere;
+}
+
+.biodata-view-val.is-empty {
+  color: var(--text-muted);
+  font-weight: 600;
+  font-style: italic;
+}
+
+.biodata-val-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.biodata-view-updated {
+  margin-top: 10px;
+  font-size: 0.73rem;
+  color: var(--text-muted);
+  text-align: right;
+}
+
+.biodata-form-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
 .micro-check-path,
 .toast-check-path {
   stroke-dasharray: 30;
@@ -4012,6 +4331,12 @@ html.intro-done .ps-intro-overlay {
   }
   .kas-mini-tile {
     padding: 9px 8px;
+  }
+  .rev-readout-cell {
+    padding: 6px 6px;
+  }
+  .rev-readout-val {
+    font-size: 0.75rem;
   }
 }
 

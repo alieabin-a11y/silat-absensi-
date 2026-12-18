@@ -5,13 +5,11 @@
 
 /**
  * Aksi: markPaid
- * Params: { idSesi, idSiswa, jumlah?, metode? }
+ * Params: { idSesi, idSiswa, jumlah?, mode?, metode? }
+ * mode: 'full' (default jika jumlah kosong) | 'add' (tambah cicilan) | 'set' (koreksi total dibayar)
  *
- * Mengisi kolom Status_Bayar, Jumlah_Dibayar, Metode, Tgl_Bayar pada sheet Absensi.
- * Aturan PRD 6.4:
- * - Status jadi Lunas otomatis kalau Jumlah_Dibayar >= Tarif.
- * - Kalau kurang, tetap Belum dan jumlahnya tersimpan.
- * - Default metode: Tunai. Default jumlah: Tarif sesi.
+ * Kolom H (Status_Bayar) tetap menggunakan 'Lunas' atau 'Belum' agar validasi & rumus sheet aman.
+ * Status turunan paymentState ('Lunas' | 'Sebagian' | 'Belum') dikirim di respons API.
  */
 function markPaid(body, namaPelatih) {
   var idSesi  = body.idSesi;
@@ -20,6 +18,8 @@ function markPaid(body, namaPelatih) {
   if (!idSesi || !idSiswa) {
     return jsonResponse(false, 'invalid_input', 'ID Sesi dan ID Siswa wajib diisi.', null);
   }
+  idSesi = String(idSesi).trim();
+  idSiswa = String(idSiswa).trim();
 
   var lock = LockService.getScriptLock();
   var hasLock = false;
@@ -30,6 +30,20 @@ function markPaid(body, namaPelatih) {
       return jsonResponse(false, 'server_busy', 'Server sibuk, coba beberapa saat lagi.', null);
     }
 
+    var rawReqId = body.clientRequestId ? String(body.clientRequestId).trim() : '';
+    var idemCacheKey = /^[A-Za-z0-9_-]{8,64}$/.test(rawReqId) ? ('MARKPAID_IDEM_' + rawReqId) : '';
+    if (idemCacheKey) {
+      try {
+        var cachedResultRaw = CacheService.getScriptCache().get(idemCacheKey);
+        if (cachedResultRaw) {
+          var cachedResult = JSON.parse(cachedResultRaw);
+          if (cachedResult && cachedResult.data && cachedResult.data.idSesi === idSesi && cachedResult.data.idSiswa === idSiswa) {
+            return jsonResponse(true, 'ok', cachedResult.message || 'Pembayaran sudah tercatat.', cachedResult.data);
+          }
+        }
+      } catch (e) {}
+    }
+
     var rowInfo = findAbsensiRow(idSesi, idSiswa);
     if (!rowInfo.found) {
       return jsonResponse(false, 'not_found', 'Data kehadiran siswa belum tercatat di sesi ini.', null);
@@ -37,37 +51,101 @@ function markPaid(body, namaPelatih) {
 
     var sheet = getSpreadsheet().getSheetByName(SHEET_ABSENSI);
     var rowIndex = rowInfo.rowIndex;
-    
-    // Baca data baris saat ini (kolom G=Tarif, H=Status_Bayar, I=Jumlah_Dibayar)
-    var currentData = sheet.getRange(rowIndex, 7, 1, 4).getValues()[0];
-    var tarifSesi = Number(currentData[0]) || 0;
-    
-    var metode = body.metode || 'Tunai';
-    var jumlah = (body.jumlah !== undefined && body.jumlah !== null && body.jumlah !== '') 
-      ? Number(body.jumlah) 
-      : tarifSesi;
-      
-    var statusBayar = (jumlah >= tarifSesi && tarifSesi > 0) ? 'Lunas' : 'Belum';
-    var tglBayar = todayWIB();
 
-    // Update baris di sheet Absensi
+    // Baca data baris saat ini (kolom F=Status_Hadir, G=Tarif, H=Status_Bayar, I=Jumlah_Dibayar)
+    var currentData = sheet.getRange(rowIndex, 6, 1, 4).getValues()[0];
+    var statusHadir = String(currentData[0] || '').trim();
+    var tarifSesi = Number(currentData[1]) || 0;
+    var existingPaid = Number(currentData[3]) || 0;
+
+    if (statusHadir !== 'Hadir') {
+      return jsonResponse(false, 'invalid_state', 'Pembayaran hanya dapat dicatat untuk siswa berstatus Hadir.', null);
+    }
+
+    var metode = body.metode || 'Tunai';
+    var hasAmount = body.jumlah !== undefined && body.jumlah !== null && body.jumlah !== '';
+    var rawMode = String(body.mode || '').trim().toLowerCase();
+    var mode = ['full', 'add', 'set'].indexOf(rawMode) !== -1
+      ? rawMode
+      : (hasAmount ? 'set' : 'full');
+
+    var totalPaid = tarifSesi;
+
+    if (mode === 'full') {
+      totalPaid = tarifSesi;
+    } else {
+      if (tarifSesi <= 0) {
+        return jsonResponse(false, 'invalid_input', 'Sesi ini bertarif Rp0 (gratis), tidak memerlukan cicilan.', null);
+      }
+      var inputAmount = Number(body.jumlah);
+      if (!isFinite(inputAmount) || isNaN(inputAmount)) {
+        return jsonResponse(false, 'invalid_input', 'Nominal pembayaran harus berupa angka yang valid.', null);
+      }
+      inputAmount = Math.round(inputAmount);
+
+      if (mode === 'add') {
+        var sisaSebelum = Math.max(0, tarifSesi - existingPaid);
+        if (sisaSebelum <= 0) {
+          return jsonResponse(false, 'already_paid', 'Tagihan sesi ini sudah lunas.', null);
+        }
+        if (inputAmount <= 0) {
+          return jsonResponse(false, 'invalid_input', 'Nominal cicilan harus lebih besar dari Rp0.', null);
+        }
+        if (inputAmount > sisaSebelum) {
+          return jsonResponse(false, 'invalid_input', 'Nominal melebihi sisa tagihan (Rp' + sisaSebelum + ').', null);
+        }
+        totalPaid = existingPaid + inputAmount;
+      } else {
+        if (inputAmount < 0 || inputAmount > tarifSesi) {
+          return jsonResponse(false, 'invalid_input', 'Total dibayar harus antara Rp0 sampai Rp' + tarifSesi + '.', null);
+        }
+        totalPaid = inputAmount;
+      }
+    }
+
+    // Kolom sheet tetap 'Lunas' atau 'Belum' (100% kompatibel validasi & rumus sheet)
+    var statusBayar = (tarifSesi > 0 && totalPaid >= tarifSesi) ? 'Lunas' : 'Belum';
+    var paymentState = computePaymentState('Hadir', statusBayar, tarifSesi, totalPaid);
+    var sisa = Math.max(0, tarifSesi - totalPaid);
+    var tglBayar = totalPaid > 0 ? todayWIB() : '';
+
     updateAbsensiRow(rowIndex, {
       statusBayar:   statusBayar,
-      jumlahDibayar: jumlah,
-      metode:        metode,
+      jumlahDibayar: totalPaid,
+      metode:        totalPaid > 0 ? metode : '',
       tglBayar:      tglBayar
     });
 
-    logInfo('markPaid sukses: ' + idSiswa + ' di sesi ' + idSesi + ' -> ' + statusBayar + ' Rp' + jumlah);
+    logInfo('markPaid (' + mode + ') oleh ' + namaPelatih + ': ' + idSiswa + ' di ' + idSesi + ' -> ' + paymentState + ' Rp' + totalPaid + '/' + tarifSesi);
 
-    return jsonResponse(true, 'ok', 'Status bayar berhasil diubah menjadi ' + statusBayar + '.', {
+    var msgText = paymentState === 'Lunas'
+      ? 'Pembayaran lunas (Rp' + totalPaid + ').'
+      : (paymentState === 'Sebagian'
+          ? 'Cicilan tersimpan (Rp' + totalPaid + ' / Rp' + tarifSesi + ', kurang Rp' + sisa + ').'
+          : 'Status bayar diubah menjadi Belum.');
+
+    var responseData = {
       idSesi:        idSesi,
       idSiswa:       idSiswa,
+      tarif:         tarifSesi,
       statusBayar:   statusBayar,
-      jumlahDibayar: jumlah,
-      metode:        metode,
+      paymentState:  paymentState,
+      jumlahDibayar: totalPaid,
+      sisa:          sisa,
+      metode:        totalPaid > 0 ? metode : '',
       tglBayar:      tglBayar
-    });
+    };
+
+    if (idemCacheKey) {
+      try {
+        CacheService.getScriptCache().put(idemCacheKey, JSON.stringify({
+          message: msgText,
+          data: responseData
+        }), 600);
+      } catch (e) {}
+    }
+
+    return jsonResponse(true, 'ok', msgText, responseData);
 
   } catch (err) {
     logError('markPaid error: ' + err.message);
@@ -120,6 +198,7 @@ function bulkMarkPaid(body, namaPelatih) {
     var data = sheet.getRange(2, 2, lastRow, 8).getValues();
     var tglBayar = todayWIB();
     var updatedSessions = [];
+    var wroteAny = false;
 
     for (var i = 0; i < data.length; i++) {
       var rowIdSesi = String(data[i][0]).trim();
@@ -137,16 +216,19 @@ function bulkMarkPaid(body, namaPelatih) {
 
       if (rowStatusHadir === 'Hadir' && rowStatusBayar !== 'Lunas' && rowTarif > rowDibayar) {
         var rowIndex = i + 2;
+        wroteAny = true;
         updateAbsensiRow(rowIndex, {
           statusBayar:   'Lunas',
           jumlahDibayar: rowTarif,
           metode:        metode,
           tglBayar:      tglBayar
-        });
+        }, true);
         updatedSessions.push({
           idSesi:        rowIdSesi,
           statusBayar:   'Lunas',
+          paymentState:  'Lunas',
           jumlahDibayar: rowTarif,
+          sisa:          0,
           metode:        metode,
           tglBayar:      tglBayar
         });
@@ -164,6 +246,9 @@ function bulkMarkPaid(body, namaPelatih) {
     logError('bulkMarkPaid error: ' + err.message);
     return jsonResponse(false, 'server_error', 'Gagal memproses pelunasan massal: ' + err.message, null);
   } finally {
+    if (wroteAny) {
+      invalidateCacheAbsensi();
+    }
     if (hasLock) {
       lock.releaseLock();
     }
@@ -224,10 +309,16 @@ function getRevenueMonth(body) {
       total:    { jumlahSesi: 0, totalHadir: 0, seharusnya: 0, diterima: 0, piutang: 0 }
     };
 
+    // Kelompokkan absensi per sesi dalam 1 pass O(A)
+    var absensiBySesi = {};
+    allAbsensi.forEach(function(a) {
+      if (isKhususJenis(a.jenis) || !a.idSesi) return;
+      if (!absensiBySesi[a.idSesi]) absensiBySesi[a.idSesi] = [];
+      absensiBySesi[a.idSesi].push(a);
+    });
+
     sesiBulanIni.forEach(function(s) {
-      var absensiSesi = allAbsensi.filter(function(a) {
-        return a.idSesi === s.idSesi && !isKhususJenis(a.jenis);
-      });
+      var absensiSesi = absensiBySesi[s.idSesi] || [];
 
       var hadirCount = 0;
       var seharusnya = 0;
@@ -351,7 +442,8 @@ function getDebtors(body) {
           keterangan:    sesiInfo.keterangan || '',
           tarif:         tarif,
           jumlahDibayar: dibayar,
-          sisa:          sisa
+          sisa:          sisa,
+          paymentState:  dibayar > 0 ? 'Sebagian' : 'Belum'
         });
       }
     });

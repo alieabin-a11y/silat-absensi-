@@ -36,6 +36,25 @@ let currentRosterFilter = 'hadir'; // 'hadir' | 'belum' | 'semua'
 let cachedRevenueData = null; // Cache data pendapatan bulanan untuk Salin WA
 let cachedDebtorsData = null; // Cache data tunggakan untuk filter pencarian cepat
 let cachedPrestasiData = null; // Cache data prestasi siswa untuk filter cepat
+const COACH_CACHE_TTL_MS = 90 * 1000;
+const coachTabCache = {
+  revenue: new Map(), // bulan -> { data, fetchedAt, stale, ticket }
+  debtors: { data: null, fetchedAt: 0, stale: true, ticket: 0 },
+  prestasi: { data: null, fetchedAt: 0, stale: true, ticket: 0 },
+  attendance: new Map() // idSesi -> { data, fetchedAt, stale }
+};
+const coachMutationGen = {
+  revenue: 0,
+  debtors: 0,
+  prestasi: 0
+};
+const coachAttendanceMutGen = new Map(); // idSesi -> number
+let coachFetchTicket = 0;
+let coachPrefetchTimer = null;
+let debtorsLoadSeq = 0;
+let activePaymentTarget = null; // { idSesi, idSiswa, nama, jenis, tanggal, tarif, jumlahDibayar, sisa, onAfterSave }
+let paymentModalSeq = 0;
+let isPaymentSubmitting = false;
 let currentPrestasiFilter = 'semua'; // 'semua' | 'menunggu' | 'terverifikasi'
 let currentVerifyPrestasiRevision = ''; // Revisi dokumen yang sedang diperiksa pelatih
 let prestasiLoadSeq = 0; // Mencegah respons permintaan lama menimpa data terbaru
@@ -301,6 +320,91 @@ const btnSaveVerifyPrestasi = document.getElementById('btnSaveVerifyPrestasi');
 const btnCancelVerifyPrestasi = document.getElementById('btnCancelVerifyPrestasi');
 const btnCloseVerifyPrestasiModal = document.getElementById('btnCloseVerifyPrestasiModal');
 
+const paymentModal = document.getElementById('paymentModal');
+const paymentModalSubtitle = document.getElementById('paymentModalSubtitle');
+const payModalTarif = document.getElementById('payModalTarif');
+const payModalPaid = document.getElementById('payModalPaid');
+const payModalSisa = document.getElementById('payModalSisa');
+const btnPayFullNow = document.getElementById('btnPayFullNow');
+const payFullBtnText = document.getElementById('payFullBtnText');
+const payQuickChips = document.getElementById('payQuickChips');
+const inputPartialAmount = document.getElementById('inputPartialAmount');
+const paymentFormAlert = document.getElementById('paymentFormAlert');
+const btnSavePartialPay = document.getElementById('btnSavePartialPay');
+const btnCancelPaymentModal = document.getElementById('btnCancelPaymentModal');
+const btnClosePaymentModal = document.getElementById('btnClosePaymentModal');
+
+function getAttMutGen(idSesi) {
+  return coachAttendanceMutGen.get(idSesi) || 0;
+}
+
+function bumpAttMutGen(idSesi) {
+  if (!idSesi) return;
+  coachAttendanceMutGen.set(idSesi, getAttMutGen(idSesi) + 1);
+}
+
+function patchCachedAttendanceIfFresh(idSesi) {
+  if (!idSesi) return;
+  const existing = coachTabCache.attendance.get(idSesi);
+  if (existing && !existing.stale) {
+    existing.data = sessionAttendanceList.map(x => ({ ...x }));
+  } else if (existing) {
+    existing.stale = true;
+  }
+}
+
+function invalidateCoachCache(scopes) {
+  const list = Array.isArray(scopes) ? scopes : ['revenue', 'debtors', 'prestasi', 'attendance'];
+  if (list.includes('revenue')) {
+    coachMutationGen.revenue++;
+    coachTabCache.revenue.forEach((entry) => { entry.stale = true; });
+  }
+  if (list.includes('debtors')) {
+    coachMutationGen.debtors++;
+    coachTabCache.debtors.stale = true;
+  }
+  if (list.includes('prestasi')) {
+    coachMutationGen.prestasi++;
+    coachTabCache.prestasi.stale = true;
+  }
+  if (list.includes('attendance')) {
+    coachTabCache.attendance.forEach((entry, sid) => {
+      entry.stale = true;
+      bumpAttMutGen(sid);
+    });
+    if (appData.sesiAktif && appData.sesiAktif.idSesi) {
+      bumpAttMutGen(appData.sesiAktif.idSesi);
+    }
+  }
+}
+
+function clearCoachCache() {
+  clearTimeout(coachPrefetchTimer);
+  coachMutationGen.revenue++;
+  coachMutationGen.debtors++;
+  coachMutationGen.prestasi++;
+  coachAttendanceMutGen.clear();
+  coachFetchTicket++;
+  coachTabCache.revenue.clear();
+  coachTabCache.attendance.clear();
+  coachTabCache.debtors = { data: null, fetchedAt: 0, stale: true, ticket: 0 };
+  coachTabCache.prestasi = { data: null, fetchedAt: 0, stale: true, ticket: 0 };
+  cachedRevenueData = null;
+  cachedDebtorsData = null;
+  cachedPrestasiData = null;
+}
+
+function getRecordPayState(item) {
+  if (!item) return 'Belum';
+  if (item.statusHadir && item.statusHadir !== 'Hadir') return '-';
+  const tarif = Number(item.tarif) || 0;
+  const dibayar = Number(item.jumlahDibayar) || 0;
+  if (item.paymentState === 'Lunas' || item.statusBayar === 'Lunas' || (tarif > 0 && dibayar >= tarif)) return 'Lunas';
+  if (item.paymentState === 'Sebagian' || (tarif > 0 && dibayar > 0 && dibayar < tarif)) return 'Sebagian';
+  if (tarif <= 0) return '-';
+  return 'Belum';
+}
+
 // Inisialisasi Aplikasi
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -338,10 +442,10 @@ document.addEventListener('DOMContentLoaded', () => {
     btn.addEventListener('click', () => setRosterFilter(btn.dataset.rosterFilter));
   });
 
-  if (btnRefreshRevenue) btnRefreshRevenue.addEventListener('click', () => loadRevenueMonth(inputMonthRevenue.value));
+  if (btnRefreshRevenue) btnRefreshRevenue.addEventListener('click', () => loadRevenueMonth(inputMonthRevenue.value, { force: true }));
   if (inputMonthRevenue) inputMonthRevenue.addEventListener('change', () => loadRevenueMonth(inputMonthRevenue.value));
   if (btnCopyReportWA) btnCopyReportWA.addEventListener('click', copyRevenueReportWA);
-  if (btnRefreshDebtors) btnRefreshDebtors.addEventListener('click', () => loadDebtors());
+  if (btnRefreshDebtors) btnRefreshDebtors.addEventListener('click', () => loadDebtors({ force: true }));
   if (inputSearchDebtors) inputSearchDebtors.addEventListener('input', () => renderDebtorsList(cachedDebtorsData));
   if (btnRefreshSessions) btnRefreshSessions.addEventListener('click', () => refreshSessionsFromServer());
   if (filterSessionMonth) filterSessionMonth.addEventListener('change', () => renderSessionsManage());
@@ -381,7 +485,7 @@ document.addEventListener('DOMContentLoaded', () => {
       openCreateSessionModal();
     });
   }
-  if (btnRefreshPrestasi) btnRefreshPrestasi.addEventListener('click', () => loadCoachPrestasi());
+  if (btnRefreshPrestasi) btnRefreshPrestasi.addEventListener('click', () => loadCoachPrestasi({ force: true }));
   if (inputSearchPrestasi) inputSearchPrestasi.addEventListener('input', () => renderCoachPrestasi());
   prestasiFilterBtns.forEach(btn => {
     btn.addEventListener('click', () => {
@@ -406,6 +510,26 @@ document.addEventListener('DOMContentLoaded', () => {
   if (verifyPrestasiModal) {
     verifyPrestasiModal.addEventListener('click', (e) => {
       if (e.target === verifyPrestasiModal) closeVerifyPrestasiModal();
+    });
+  }
+  if (btnPayFullNow) btnPayFullNow.addEventListener('click', () => submitPaymentFromModal('full'));
+  if (btnSavePartialPay) btnSavePartialPay.addEventListener('click', () => submitPaymentFromModal('add'));
+  if (btnCancelPaymentModal) btnCancelPaymentModal.addEventListener('click', () => closePaymentModal());
+  if (btnClosePaymentModal) btnClosePaymentModal.addEventListener('click', () => closePaymentModal());
+  if (paymentModal) {
+    paymentModal.addEventListener('click', (e) => {
+      if (e.target === paymentModal) closePaymentModal();
+    });
+  }
+  if (inputPartialAmount) {
+    inputPartialAmount.addEventListener('input', () => {
+      if (activePaymentTarget) activePaymentTarget.pendingIdemKey = null;
+    });
+    inputPartialAmount.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        submitPaymentFromModal('add');
+      }
     });
   }
   if (sessionPickerModal) {
@@ -435,7 +559,9 @@ document.addEventListener('DOMContentLoaded', () => {
   // Tutup modal yang sedang terbuka dengan tombol Escape
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    if (sessionPickerModal && !sessionPickerModal.classList.contains('hidden')) {
+    if (paymentModal && !paymentModal.classList.contains('hidden')) {
+      closePaymentModal();
+    } else if (sessionPickerModal && !sessionPickerModal.classList.contains('hidden')) {
       closeSessionPickerModal();
     } else if (verifyPrestasiModal && !verifyPrestasiModal.classList.contains('hidden')) {
       closeVerifyPrestasiModal();
@@ -601,12 +727,15 @@ async function handleLogin(e) {
 
 function clearCoachSession() {
   coachSessionGen++;
+  clearCoachCache();
   if (Array.isArray(appData.siswa) && typeof clearCachedStudentPhoto === 'function') {
     appData.siswa.forEach(s => clearCachedStudentPhoto('coach', s.idSiswa));
   }
   coachPhotoPromises.clear();
   scanModalSeq++;
   coachPrestasiRenderSeq++;
+  isPaymentSubmitting = false;
+  closePaymentModal(true);
   localStorage.removeItem('coach_token');
   localStorage.removeItem('coach_nama');
   currentUser.token = null;
@@ -724,9 +853,49 @@ async function initDashboard() {
       inputMonthRevenue.value = appData.today.substring(0, 7);
     }
 
+    scheduleCoachPrefetch();
   } catch (err) {
     sessionTitle.textContent = 'Koneksi gagal. Muat ulang halaman.';
   }
+}
+
+function scheduleCoachPrefetch() {
+  clearTimeout(coachPrefetchTimer);
+  const myGen = coachSessionGen;
+  coachPrefetchTimer = setTimeout(async () => {
+    if (myGen !== coachSessionGen || !currentUser.token) return;
+    const curMonth = (inputMonthRevenue && inputMonthRevenue.value) || (appData.today ? appData.today.substring(0, 7) : '');
+    if (curMonth) {
+      const revEntry = coachTabCache.revenue.get(curMonth);
+      if (!revEntry || revEntry.stale) {
+        const revMutGen = coachMutationGen.revenue;
+        const ticket = ++coachFetchTicket;
+        try {
+          const revRes = await apiRequest('revenueMonth', { bulan: curMonth });
+          if (myGen !== coachSessionGen || revMutGen !== coachMutationGen.revenue) return;
+          const latestEntry = coachTabCache.revenue.get(curMonth);
+          if (latestEntry && (latestEntry.ticket || 0) > ticket) return;
+          if (revRes && revRes.ok && revRes.data) {
+            coachTabCache.revenue.set(curMonth, { data: revRes.data, fetchedAt: Date.now(), stale: false, ticket });
+          }
+        } catch (e) {}
+      }
+    }
+    if (myGen !== coachSessionGen || !currentUser.token) return;
+    if (!coachTabCache.debtors.data || coachTabCache.debtors.stale) {
+      const debMutGen = coachMutationGen.debtors;
+      const ticket = ++coachFetchTicket;
+      try {
+        const debRes = await apiRequest('debtors');
+        if (myGen !== coachSessionGen || debMutGen !== coachMutationGen.debtors) return;
+        if ((coachTabCache.debtors.ticket || 0) > ticket) return;
+        if (debRes && debRes.ok && debRes.data) {
+          coachTabCache.debtors = { data: debRes.data, fetchedAt: Date.now(), stale: false, ticket };
+          cachedDebtorsData = debRes.data;
+        }
+      } catch (e) {}
+    }
+  }, 1100);
 }
 
 function findDefaultSession() {
@@ -786,49 +955,72 @@ function renderSessionInfo() {
   loadSessionAttendance(s.idSesi);
 }
 
-async function loadSessionAttendance(idSesi) {
+async function loadSessionAttendance(idSesi, opts = {}) {
+  const force = Boolean(opts && opts.force);
+  const isReload = Boolean(opts && opts._reloaded);
   const reqSeq = ++sessionAttendanceLoadSeq;
-  sessionAttendanceList = [];
-  if (window.PSCharts) {
-    if (coachLiveDonut) {
-      window.PSCharts.renderDonutGauge(coachLiveDonut, {
-        size: 50,
-        strokeWidth: 5.5,
-        percent: 0,
-        isEmpty: true,
-        centerText: '...',
-        ariaLabel: 'Memuat grafik kehadiran sesi aktif'
-      });
+  const reqMutGen = getAttMutGen(idSesi);
+  const cached = coachTabCache.attendance.get(idSesi);
+  const hasCachedList = Boolean(cached && Array.isArray(cached.data));
+  const isFresh = Boolean(hasCachedList && !cached.stale && (Date.now() - cached.fetchedAt) < COACH_CACHE_TTL_MS);
+
+  if (hasCachedList) {
+    sessionAttendanceList = cached.data.map(item => ({ ...item }));
+    renderAttendanceList();
+    if (!force && isFresh) return;
+  } else {
+    sessionAttendanceList = [];
+    if (window.PSCharts) {
+      if (coachLiveDonut) {
+        window.PSCharts.renderDonutGauge(coachLiveDonut, {
+          size: 50,
+          strokeWidth: 5.5,
+          percent: 0,
+          isEmpty: true,
+          centerText: '...',
+          ariaLabel: 'Memuat grafik kehadiran sesi aktif'
+        });
+      }
+      if (coachLivePayBar) {
+        window.PSCharts.renderProportionBar(coachLivePayBar, {
+          leftVal: 0,
+          rightVal: 0,
+          leftText: 'Memuat data hadir...',
+          rightText: '',
+          ariaLabel: 'Memuat data pembayaran sesi aktif'
+        });
+      }
     }
-    if (coachLivePayBar) {
-      window.PSCharts.renderProportionBar(coachLivePayBar, {
-        leftVal: 0,
-        rightVal: 0,
-        leftText: 'Memuat data hadir...',
-        rightText: '',
-        ariaLabel: 'Memuat data pembayaran sesi aktif'
-      });
-    }
+    attendanceList.innerHTML = '<p style="font-size: 0.85rem; color: var(--text-muted); text-align: center; padding: 12px 0;">Memuat data kehadiran dari sheet...</p>';
   }
-  attendanceList.innerHTML = '<p style="font-size: 0.85rem; color: var(--text-muted); text-align: center; padding: 12px 0;">Memuat data kehadiran dari sheet...</p>';
+
   try {
     const res = await apiRequest('sessionAttendance', { idSesi: idSesi });
     if (reqSeq !== sessionAttendanceLoadSeq) return;
     if (!appData.sesiAktif || appData.sesiAktif.idSesi !== idSesi) return;
     if (res.ok && res.data && res.data.attendance) {
+      if (reqMutGen !== getAttMutGen(idSesi)) {
+        if (!isReload) {
+          loadSessionAttendance(idSesi, { force: true, _reloaded: true });
+        }
+        return;
+      }
       const uniqueMap = new Map();
       res.data.attendance.forEach(item => {
         uniqueMap.set(item.idSiswa, item);
       });
-      sessionAttendanceList = Array.from(uniqueMap.values());
+      const list = Array.from(uniqueMap.values());
+      coachTabCache.attendance.set(idSesi, { data: list.map(x => ({ ...x })), fetchedAt: Date.now(), stale: false });
+      sessionAttendanceList = list;
       renderAttendanceList();
-    } else {
+    } else if (!hasCachedList) {
       sessionAttendanceList = [];
       renderAttendanceList();
     }
   } catch (err) {
     if (reqSeq !== sessionAttendanceLoadSeq) return;
     console.error('Gagal mengambil kehadiran sesi:', err);
+    if (hasCachedList) return;
     sessionAttendanceList = [];
     if (window.PSCharts) {
       if (coachLiveDonut) {
@@ -1354,8 +1546,19 @@ async function handleScanResult(res, idSiswa) {
     vibrate([80]);
     triggerQrScanFlash();
 
-    // Tambahkan ke riwayat tampilan
-    addAttendanceRecord(record);
+    // Tambahkan ke riwayat tampilan & sinkronkan cache sesi tanpa menandai daftar parsial sebagai fresh
+    const isMatchingActive = Boolean(appData.sesiAktif && record.idSesi && appData.sesiAktif.idSesi === record.idSesi);
+    if (record.idSesi) {
+      bumpAttMutGen(record.idSesi);
+    }
+    if (isMatchingActive) {
+      addAttendanceRecord(record);
+      patchCachedAttendanceIfFresh(record.idSesi);
+    } else if (record.idSesi) {
+      const entry = coachTabCache.attendance.get(record.idSesi);
+      if (entry) entry.stale = true;
+    }
+    invalidateCoachCache(['revenue', 'debtors']);
 
     // Jika Mode Auto Lunas aktif, pastikan tercatat Lunas (Tunai) secara otomatis
     if (isAutoPaidMode) {
@@ -1379,29 +1582,50 @@ async function handleScanResult(res, idSiswa) {
     }
 
     // Tampilkan Pop-up Pembayaran & Jeda Kamera (Mode Detail)
+    const sesiTarifNum = Number(record.tarif) || 0;
+    const detailActions = [];
+    if (sesiTarifNum > 0) {
+      detailActions.push({
+        text: `Bayar Lunas (Tunai ${tarifText})`,
+        class: 'btn-success',
+        onClick: async () => {
+          await markQuickPaid(record.idSesi, record.idSiswa, null, 'full');
+          resumeScanner();
+        }
+      });
+      detailActions.push({
+        text: 'Bayar Sebagian (Cicil)',
+        class: 'btn-primary',
+        onClick: () => {
+          closeScanModal();
+          openPaymentModal({
+            idSesi: record.idSesi,
+            idSiswa: record.idSiswa,
+            nama: displayName,
+            jenis: record.jenis,
+            tanggal: (appData.sesiAktif && (appData.sesiAktif.tglEfektif || appData.sesiAktif.tglRencana)) || '',
+            tarif: sesiTarifNum,
+            jumlahDibayar: Number(record.jumlahDibayar) || 0,
+            onAfterSave: () => resumeScanner(),
+            onClose: () => resumeScanner()
+          });
+        }
+      });
+    }
+    detailActions.push({
+      text: sesiTarifNum > 0 ? 'Belum Bayar (Lanjut Scan)' : 'Lanjut Scan',
+      class: 'btn-secondary',
+      onClick: () => {
+        resumeScanner();
+      }
+    });
     openScanModal(
       'success',
       'Kehadiran Tercatat!',
       displayName,
       `ID: ${record.idSiswa} • Jam: ${record.timestamp}`,
-      `<span class="badge-unpaid">Status: Belum Lunas</span>`,
-      [
-        {
-          text: `Bayar Lunas (Tunai ${tarifText})`,
-          class: 'btn-success',
-          onClick: async () => {
-            await markQuickPaid(record.idSesi, record.idSiswa);
-            resumeScanner();
-          }
-        },
-        {
-          text: 'Belum Bayar (Lanjut Scan)',
-          class: 'btn-secondary',
-          onClick: () => {
-            resumeScanner();
-          }
-        }
-      ],
+      sesiTarifNum > 0 ? `<span class="badge-unpaid">Status: Belum Lunas</span>` : `<span class="badge-paid">Gratis</span>`,
+      detailActions,
       getCoachStudentPhotoMeta(record.idSiswa, siswa)
     );
     return;
@@ -1564,53 +1788,250 @@ function hideFeedback() {
   feedbackCard.style.display = 'none';
 }
 
-async function markQuickPaid(idSesi, idSiswa, customJumlah = null) {
-  showFeedback('warning', 'Menyimpan...', 'Memperbarui status bayar ke Google Sheets...');
+async function markQuickPaid(idSesi, idSiswa, customJumlah = null, mode = null, clientRequestId = null) {
+  const reqSessionGen = coachSessionGen;
+  showFeedback('warning', 'Menyimpan...', 'Memperbarui status bayar...');
   try {
-    const res = await apiRequest('markPaid', {
+    const payload = {
       idSesi: idSesi,
       idSiswa: idSiswa,
-      metode: 'Tunai',
-      jumlah: customJumlah
-    });
+      metode: 'Tunai'
+    };
+    if (customJumlah !== null && customJumlah !== undefined && customJumlah !== '') {
+      payload.jumlah = Number(customJumlah);
+    }
+    if (mode) {
+      payload.mode = mode;
+    }
+    if (clientRequestId) {
+      payload.clientRequestId = clientRequestId;
+    }
 
-    if (res.ok) {
+    const res = await apiRequest('markPaid', payload);
+    if (reqSessionGen !== coachSessionGen) {
+      return { ok: false, staleSession: true };
+    }
+
+    if (res.ok && res.data) {
       playChime('success');
-      vibrate([150]);
-      
-      // Update item di daftar kehadiran lokal (khusus sesi yang cocok)
-      const item = sessionAttendanceList.find(a => a.idSesi === idSesi && a.idSiswa === idSiswa);
+      vibrate([120]);
+      const d = res.data;
+      const payState = d.paymentState || getRecordPayState(d);
+
+      bumpAttMutGen(idSesi);
+      const isActiveSesi = Boolean(appData.sesiAktif && appData.sesiAktif.idSesi === idSesi);
+      const item = isActiveSesi ? sessionAttendanceList.find(a => a.idSesi === idSesi && a.idSiswa === idSiswa) : null;
       if (item) {
-        item.statusBayar = res.data.statusBayar;
-        item.jumlahDibayar = res.data.jumlahDibayar;
-        item.metode = res.data.metode;
-        item.tglBayar = res.data.tglBayar;
+        item.statusBayar = d.statusBayar;
+        item.paymentState = payState;
+        item.jumlahDibayar = d.jumlahDibayar;
+        item.sisa = d.sisa !== undefined ? d.sisa : Math.max(0, (Number(item.tarif) || 0) - (Number(d.jumlahDibayar) || 0));
+        item.metode = d.metode;
+        item.tglBayar = d.tglBayar;
         renderAttendanceList();
+        patchCachedAttendanceIfFresh(idSesi);
+      } else {
+        const cachedSesi = coachTabCache.attendance.get(idSesi);
+        if (cachedSesi) cachedSesi.stale = true;
       }
-      showFeedback('success', 'Status Lunas (Tunai)', `Pembayaran ${idSiswa} berhasil dicatat di Google Sheets.`);
+      invalidateCoachCache(['revenue', 'debtors']);
+
+      if (payState === 'Sebagian') {
+        showFeedback('success', 'Cicilan Tersimpan', res.message || `Pembayaran sebagian ${idSiswa} tercatat.`);
+      } else {
+        showFeedback('success', 'Status Lunas (Tunai)', `Pembayaran ${idSiswa} berhasil dilunasi.`);
+      }
+      return res;
     } else {
-      showFeedback('danger', 'Gagal Update', res.message || 'Gagal mengubah status bayar.');
+      showFeedback('danger', 'Gagal Update', (res && res.message) || 'Gagal mengubah status bayar.');
+      return res || { ok: false, message: 'Gagal mengubah status bayar.' };
     }
   } catch (err) {
+    if (reqSessionGen !== coachSessionGen) {
+      return { ok: false, staleSession: true };
+    }
     showFeedback('danger', 'Koneksi Error', 'Gagal menghubungi server untuk update pembayaran.');
+    return { ok: false, message: 'Koneksi ke server terputus.' };
   }
 }
 
-async function promptMarkPaid(idSesi, idSiswa, nama, isPaid) {
-  if (isPaid) {
-    showScanToast('info', 'Sudah Lunas', `Siswa ${nama} sudah berstatus LUNAS.`);
+function openPaymentModal(target) {
+  if (!paymentModal || !target || isPaymentSubmitting) return;
+  paymentModalSeq++;
+  lastModalTriggerEl = document.activeElement;
+
+  const tarif = Math.max(0, Number(target.tarif) || 0);
+  const dibayar = Math.max(0, Number(target.jumlahDibayar) || 0);
+  const sisa = Math.max(0, target.sisa !== undefined ? Number(target.sisa) : (tarif - dibayar));
+
+  activePaymentTarget = { ...target, tarif, jumlahDibayar: dibayar, sisa, pendingIdemKey: null };
+
+  const sesiLabel = target.jenis ? formatNamaLatihan(target.jenis) : 'Sesi Latihan';
+  const tglLabel = target.tanggal ? formatTanggalPendekIndo(target.tanggal) : '';
+  if (paymentModalSubtitle) {
+    paymentModalSubtitle.textContent = [target.nama || target.idSiswa, sesiLabel, tglLabel].filter(Boolean).join(' • ');
+  }
+  if (payModalTarif) payModalTarif.textContent = `Rp${tarif.toLocaleString('id-ID')}`;
+  if (payModalPaid) payModalPaid.textContent = `Rp${dibayar.toLocaleString('id-ID')}`;
+  if (payModalSisa) payModalSisa.textContent = `Rp${sisa.toLocaleString('id-ID')}`;
+  if (payFullBtnText) {
+    payFullBtnText.textContent = dibayar > 0
+      ? `Lunasi Sisa (Rp${sisa.toLocaleString('id-ID')})`
+      : `Bayar Lunas (Rp${sisa.toLocaleString('id-ID')})`;
+  }
+  if (paymentFormAlert) {
+    paymentFormAlert.style.display = 'none';
+    paymentFormAlert.textContent = '';
+  }
+  if (inputPartialAmount) {
+    inputPartialAmount.value = '';
+    inputPartialAmount.max = String(sisa);
+    inputPartialAmount.disabled = sisa <= 0;
+  }
+  if (btnPayFullNow) btnPayFullNow.disabled = sisa <= 0;
+  if (btnSavePartialPay) {
+    btnSavePartialPay.disabled = sisa <= 0;
+    btnSavePartialPay.textContent = 'Simpan Cicilan';
+  }
+
+  if (payQuickChips) {
+    payQuickChips.innerHTML = '';
+    const presets = [5000, 10000, 15000, 20000, 25000].filter(v => v > 0 && v < sisa);
+    const halfVal = Math.floor((sisa / 2) / 500) * 500;
+    if (halfVal >= 1000 && halfVal < sisa && !presets.includes(halfVal)) {
+      presets.unshift(halfVal);
+      presets.sort((a, b) => a - b);
+    }
+    presets.slice(0, 3).forEach((val) => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'pay-quick-chip';
+      chip.textContent = `Rp${val.toLocaleString('id-ID')}`;
+      chip.addEventListener('click', () => {
+        if (activePaymentTarget) activePaymentTarget.pendingIdemKey = null;
+        if (inputPartialAmount) {
+          inputPartialAmount.value = String(val);
+          inputPartialAmount.focus();
+        }
+        if (paymentFormAlert) paymentFormAlert.style.display = 'none';
+        if (typeof triggerHaptic === 'function') triggerHaptic(8);
+      });
+      payQuickChips.appendChild(chip);
+    });
+    payQuickChips.classList.toggle('hidden', presets.length === 0);
+  }
+
+  paymentModal.classList.remove('hidden');
+  if (typeof focusFirstInModal === 'function') focusFirstInModal(paymentModal);
+}
+
+function closePaymentModal(skipOnClose) {
+  if (!paymentModal) return;
+  const onCloseCb = (!skipOnClose && activePaymentTarget && typeof activePaymentTarget.onClose === 'function')
+    ? activePaymentTarget.onClose
+    : null;
+  paymentModalSeq++;
+  activePaymentTarget = null;
+  paymentModal.classList.add('hidden');
+  if (typeof restoreModalFocus === 'function') restoreModalFocus(lastModalTriggerEl);
+  lastModalTriggerEl = null;
+  if (onCloseCb) onCloseCb();
+}
+
+async function submitPaymentFromModal(mode) {
+  if (!activePaymentTarget || isPaymentSubmitting) return;
+  const target = activePaymentTarget;
+  const mySeq = paymentModalSeq;
+  if (paymentFormAlert) paymentFormAlert.style.display = 'none';
+
+  let amountToSend = null;
+  if (mode === 'add') {
+    const rawVal = inputPartialAmount ? Number(inputPartialAmount.value) : NaN;
+    if (!isFinite(rawVal) || rawVal <= 0) {
+      if (paymentFormAlert) {
+        paymentFormAlert.textContent = 'Masukkan nominal cicilan lebih dari Rp0.';
+        paymentFormAlert.style.display = 'block';
+      }
+      if (inputPartialAmount) {
+        inputPartialAmount.focus();
+        if (typeof triggerShake === 'function') triggerShake(inputPartialAmount);
+      }
+      return;
+    }
+    if (rawVal > target.sisa) {
+      if (paymentFormAlert) {
+        paymentFormAlert.textContent = `Nominal melebihi sisa tagihan Rp${target.sisa.toLocaleString('id-ID')}.`;
+        paymentFormAlert.style.display = 'block';
+      }
+      if (inputPartialAmount) {
+        inputPartialAmount.focus();
+        if (typeof triggerShake === 'function') triggerShake(inputPartialAmount);
+      }
+      return;
+    }
+    amountToSend = Math.round(rawVal);
+  }
+
+  const attemptSig = `${target.idSesi}:${target.idSiswa}:${mode}:${amountToSend || 'full'}`;
+  if (!target.pendingIdemKey || target.pendingIdemSig !== attemptSig) {
+    target.pendingIdemSig = attemptSig;
+    target.pendingIdemKey = `PAY_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  }
+
+  const reqSessionGen = coachSessionGen;
+  isPaymentSubmitting = true;
+  if (btnPayFullNow) btnPayFullNow.disabled = true;
+  if (inputPartialAmount) inputPartialAmount.disabled = true;
+  if (btnSavePartialPay) {
+    btnSavePartialPay.disabled = true;
+    btnSavePartialPay.innerHTML = '<span class="spinner"></span> Menyimpan...';
+  }
+
+  try {
+    const res = await markQuickPaid(target.idSesi, target.idSiswa, amountToSend, mode, target.pendingIdemKey);
+    if (reqSessionGen !== coachSessionGen || mySeq !== paymentModalSeq) return;
+    if (res && res.ok) {
+      target.pendingIdemKey = null;
+      const afterCb = target.onAfterSave;
+      closePaymentModal(true);
+      if (typeof afterCb === 'function') {
+        await afterCb(res.data);
+      }
+    } else if (paymentFormAlert) {
+      paymentFormAlert.textContent = (res && res.message) || 'Gagal menyimpan pembayaran.';
+      paymentFormAlert.style.display = 'block';
+    }
+  } finally {
+    isPaymentSubmitting = false;
+    if (btnSavePartialPay) btnSavePartialPay.textContent = 'Simpan Cicilan';
+    if (reqSessionGen === coachSessionGen && mySeq === paymentModalSeq) {
+      if (btnPayFullNow) btnPayFullNow.disabled = false;
+      if (inputPartialAmount) inputPartialAmount.disabled = false;
+      if (btnSavePartialPay) btnSavePartialPay.disabled = false;
+    }
+  }
+}
+
+function promptMarkPaid(item) {
+  if (!item) return;
+  const payState = getRecordPayState(item);
+  if (payState === 'Lunas') {
+    showScanToast('info', 'Sudah Lunas', `Siswa ${item.nama} sudah berstatus LUNAS.`);
     return;
   }
-  const agreed = await openConfirmModal({
-    title: 'Konfirmasi Pelunasan',
-    message: `Tandai iuran ${nama} (${idSiswa}) sebagai LUNAS (Tunai)?`,
-    confirmText: 'Ya, Tandai Lunas',
-    cancelText: 'Batal',
-    variant: 'success'
-  });
-  if (agreed) {
-    markQuickPaid(idSesi, idSiswa);
+  if (payState === '-') {
+    showScanToast('info', 'Sesi Gratis', 'Sesi ini tidak memiliki tagihan kas.');
+    return;
   }
+  openPaymentModal({
+    idSesi: item.idSesi,
+    idSiswa: item.idSiswa,
+    nama: item.nama,
+    jenis: item.jenis,
+    tanggal: (appData.sesiAktif && (appData.sesiAktif.tglEfektif || appData.sesiAktif.tglRencana)) || '',
+    tarif: Number(item.tarif) || 0,
+    jumlahDibayar: Number(item.jumlahDibayar) || 0
+  });
 }
 
 // Manual Search Siswa
@@ -1692,7 +2113,12 @@ function addAttendanceRecord(record) {
 function createAttendedRow(item) {
   const el = document.createElement('div');
   el.className = 'roster-item attended';
-  const isPaid = item.statusBayar === 'Lunas';
+  const payState = getRecordPayState(item);
+  const isPaid = payState === 'Lunas';
+  const isPartial = payState === 'Sebagian';
+  const tarif = Number(item.tarif) || 0;
+  const dibayar = Number(item.jumlahDibayar) || 0;
+  const sisa = Math.max(0, tarif - dibayar);
   const statusHadirLabel = item.statusHadir === 'Izin'
     ? ' <span style="font-size:0.75rem; color:#1565c0; font-weight:700;">(Izin)</span>'
     : item.statusHadir === 'Sakit'
@@ -1703,17 +2129,23 @@ function createAttendedRow(item) {
     ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>'
     : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>';
 
+  const badgeCls = isPaid ? 'badge-paid' : (isPartial ? 'badge-partial' : 'badge-unpaid');
+  const badgeText = isPaid ? 'Lunas' : (isPartial ? 'Sebagian' : (payState === '-' ? 'Gratis' : 'Belum'));
+  const timeMeta = isPartial
+    ? `Masuk Rp${dibayar.toLocaleString('id-ID')} • Kurang Rp${sisa.toLocaleString('id-ID')}`
+    : (item.timestamp || '-');
+
   el.innerHTML = `
     <div class="roster-item-lead">
       <span class="roster-dot" aria-hidden="true"></span>
       <div style="flex: 1; min-width: 0; padding-right: 6px;">
         <div class="attendance-name">${escapeHtml(item.nama)} (${escapeHtml(item.idSiswa)})${statusHadirLabel}</div>
-        <div class="attendance-time">${escapeHtml(item.timestamp || '-')}</div>
+        <div class="attendance-time">${escapeHtml(timeMeta)}</div>
       </div>
     </div>
     <div class="roster-quick-actions">
-      <button type="button" class="badge-${isPaid ? 'paid' : 'unpaid'} btn-touch-badge" aria-label="Status pembayaran ${escapeHtml(item.nama)}: ${isPaid ? 'Lunas' : 'Belum Lunas'}. Ketuk untuk ubah">
-        <span>${escapeHtml(item.statusBayar || 'Belum')}</span>
+      <button type="button" class="${badgeCls} btn-touch-badge" aria-label="Status pembayaran ${escapeHtml(item.nama)}: ${escapeHtml(badgeText)}. Ketuk untuk ubah">
+        <span>${escapeHtml(badgeText)}</span>
         ${payIconSvg}
       </button>
       <button type="button" class="btn btn-secondary btn-icon btn-touch-icon" aria-label="Hapus kehadiran ${escapeHtml(item.nama)}" title="Hapus kehadiran">
@@ -1723,7 +2155,7 @@ function createAttendedRow(item) {
   `;
 
   el.querySelector('.btn-touch-badge').addEventListener('click', () => {
-    promptMarkPaid(item.idSesi, item.idSiswa, item.nama, isPaid);
+    promptMarkPaid(item);
   });
   el.querySelector('.btn-touch-icon').addEventListener('click', () => {
     promptDeleteAttendance(item.idSesi, item.idSiswa, item.nama);
@@ -1971,8 +2403,8 @@ async function submitSetAttendance(idSiswa, statusHadir, namaDisplay) {
     if (res.ok) {
       playChime('success');
       vibrate([150]);
-      // Reload daftar dari server
-      await loadSessionAttendance(appData.sesiAktif.idSesi);
+      invalidateCoachCache(['revenue', 'debtors', 'attendance']);
+      await loadSessionAttendance(appData.sesiAktif.idSesi, { force: true });
       showFeedback('success', `${statusHadir} Tercatat`, `${namaDisplay} dicatat ${statusHadir}.`);
     } else {
       showFeedback('danger', 'Gagal', res.message || 'Gagal menyimpan status.');
@@ -2017,9 +2449,17 @@ async function submitDeleteAttendance(idSesi, idSiswa, namaDisplay) {
     if (res.ok) {
       playChime('success');
       vibrate([150]);
-      // Hapus dari daftar lokal
-      sessionAttendanceList = sessionAttendanceList.filter(a => a.idSiswa !== idSiswa);
-      renderAttendanceList();
+      // Hapus dari daftar lokal & sinkronkan cache hanya jika sesi masih aktif (tanpa menandai parsial sebagai fresh)
+      bumpAttMutGen(idSesi);
+      if (appData.sesiAktif && appData.sesiAktif.idSesi === idSesi) {
+        sessionAttendanceList = sessionAttendanceList.filter(a => a.idSiswa !== idSiswa);
+        renderAttendanceList();
+        patchCachedAttendanceIfFresh(idSesi);
+      } else {
+        const cachedSesi = coachTabCache.attendance.get(idSesi);
+        if (cachedSesi) cachedSesi.stale = true;
+      }
+      invalidateCoachCache(['revenue', 'debtors']);
       showFeedback('success', 'Kehadiran Dihapus', `${namaDisplay} telah dihapus dari sesi ini.`);
     } else {
       showFeedback('danger', 'Gagal Hapus', res.message || 'Gagal menghapus.');
@@ -2066,6 +2506,7 @@ async function handleCloseSession() {
         if (idx !== -1) appData.sesi[idx] = res.data.sesi;
         renderSessionInfo();
       }
+      invalidateCoachCache(['revenue', 'debtors']);
       showFeedback('success', 'Latihan Selesai & Terkunci', `Presensi ${formatNamaLatihan(sesi.jenis, sesi.keterangan)} berhasil dikunci.`);
       btnCloseSession.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-right: 6px;" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>Sesi Selesai &amp; Terkunci';
     } else {
@@ -2134,24 +2575,54 @@ function switchTab(tabId) {
   }
 }
 
-// M4: Pendapatan & Rekap Bulanan
+// M4: Pendapatan & Rekap Bulanan (dengan SWR Cache)
 
-async function loadRevenueMonth(month) {
+async function loadRevenueMonth(month, opts = {}) {
+  const force = Boolean(opts && opts.force);
   if (!month) {
     month = appData.today ? appData.today.substring(0, 7) : new Date().toISOString().substring(0, 7);
   }
   const reqSeq = ++revenueLoadSeq;
-  cachedRevenueData = null;
-  if (coachRevenueChart) {
-    coachRevenueChart.innerHTML = '<div class="skeleton-line w-60" style="margin: 6px 0;"></div><div class="skeleton-line w-85" style="margin: 6px 0;"></div>';
+  const reqMutGen = coachMutationGen.revenue;
+  const ticket = ++coachFetchTicket;
+  const cached = coachTabCache.revenue.get(month);
+  const isFresh = Boolean(cached && !cached.stale && (Date.now() - cached.fetchedAt) < COACH_CACHE_TTL_MS);
+
+  if (!force && cached && cached.data) {
+    renderRevenueData(cached.data, month);
+    if (isFresh) {
+      if (btnRefreshRevenue) {
+        btnRefreshRevenue.disabled = false;
+        btnRefreshRevenue.classList.remove('is-spinning');
+      }
+      return;
+    }
+  } else if (!cached || force) {
+    if (!cached) {
+      cachedRevenueData = null;
+      if (coachRevenueChart) {
+        coachRevenueChart.innerHTML = '<div class="skeleton-line w-60" style="margin: 6px 0;"></div><div class="skeleton-line w-85" style="margin: 6px 0;"></div>';
+      }
+      tableRevenuePerSesiBody.innerHTML = '<tr><td colspan="5"><div class="skeleton-line w-85" style="margin: 6px 0;"></div><div class="skeleton-line w-60" style="margin: 6px 0;"></div></td></tr>';
+    }
   }
-  tableRevenuePerSesiBody.innerHTML = '<tr><td colspan="5"><div class="skeleton-line w-85" style="margin: 6px 0;"></div><div class="skeleton-line w-60" style="margin: 6px 0;"></div></td></tr>';
+
+  if (btnRefreshRevenue) {
+    btnRefreshRevenue.disabled = true;
+    btnRefreshRevenue.classList.add('is-spinning');
+  }
+  let refreshedOk = false;
   try {
     const res = await apiRequest('revenueMonth', { bulan: month });
     if (reqSeq !== revenueLoadSeq) return;
     if (res.ok && res.data) {
+      if (reqMutGen !== coachMutationGen.revenue) return;
+      const latestEntry = coachTabCache.revenue.get(month);
+      if (latestEntry && (latestEntry.ticket || 0) > ticket) return;
+      coachTabCache.revenue.set(month, { data: res.data, fetchedAt: Date.now(), stale: false, ticket });
       renderRevenueData(res.data, month);
-    } else {
+      refreshedOk = true;
+    } else if (!cached) {
       if (coachRevenueChart) {
         coachRevenueChart.innerHTML = `<div class="chart-empty-card"><div class="chart-empty-title">Gagal memuat grafik</div><div class="chart-empty-desc">${escapeHtml(res.message || 'Coba muat ulang beberapa saat lagi.')}</div></div>`;
       }
@@ -2159,10 +2630,20 @@ async function loadRevenueMonth(month) {
     }
   } catch (err) {
     if (reqSeq !== revenueLoadSeq) return;
-    if (coachRevenueChart) {
-      coachRevenueChart.innerHTML = '<div class="chart-empty-card"><div class="chart-empty-title">Koneksi terputus</div><div class="chart-empty-desc">Periksa koneksi internet lalu tekan tombol muat ulang.</div></div>';
+    if (!cached) {
+      if (coachRevenueChart) {
+        coachRevenueChart.innerHTML = '<div class="chart-empty-card"><div class="chart-empty-title">Koneksi terputus</div><div class="chart-empty-desc">Periksa koneksi internet lalu tekan tombol muat ulang.</div></div>';
+      }
+      tableRevenuePerSesiBody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: var(--danger); padding: 12px 0;">Koneksi gagal.</td></tr>';
     }
-    tableRevenuePerSesiBody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: var(--danger); padding: 12px 0;">Koneksi gagal.</td></tr>';
+  } finally {
+    if (reqSeq === revenueLoadSeq && btnRefreshRevenue) {
+      btnRefreshRevenue.disabled = false;
+      btnRefreshRevenue.classList.remove('is-spinning');
+      if (force && refreshedOk && typeof flashRefreshDone === 'function') {
+        flashRefreshDone(btnRefreshRevenue);
+      }
+    }
   }
 }
 
@@ -2369,15 +2850,19 @@ function renderRevenueData(data, month) {
 function buildWaBillingUrl(debtor) {
   const phone = formatWaPhone(debtor.noHpWali);
   if (!phone) return '';
-  const rincian = (debtor.sesiList || []).map(item =>
-    `• ${formatNamaLatihan(item.jenis)} (${formatTanggalIndo(item.tanggal)}): Rp${item.sisa.toLocaleString('id-ID')}`
-  ).join('\n');
+  const rincian = (debtor.sesiList || []).map(item => {
+    const dibayar = Number(item.jumlahDibayar) || 0;
+    const partInfo = dibayar > 0
+      ? `sisa Rp${item.sisa.toLocaleString('id-ID')} (sudah masuk Rp${dibayar.toLocaleString('id-ID')})`
+      : `Rp${item.sisa.toLocaleString('id-ID')}`;
+    return `• ${formatNamaLatihan(item.jenis)} (${formatTanggalIndo(item.tanggal)}): ${partInfo}`;
+  }).join('\n');
 
   const msg = [
     `Assalamu'alaikum Warahmatullahi Wabarakatuh.`,
     `Semoga Ayah/Bunda dari ananda *${debtor.nama}* selalu dalam keadaan sehat dan berkah.`,
     '',
-    `Mohon izin kami menginformasikan catatan iuran kas latihan Silat Putra Setia Rawa Bebek yang belum terselesaikan sebanyak *${debtor.jumlahSesi} sesi latihan* dengan total *Rp${debtor.totalTunggakan.toLocaleString('id-ID')}*:`,
+    `Mohon izin kami menginformasikan catatan iuran kas latihan Silat Putra Setia Rawa Bebek yang belum terselesaikan sebanyak *${debtor.jumlahSesi} sesi latihan* dengan sisa total *Rp${debtor.totalTunggakan.toLocaleString('id-ID')}*:`,
     rincian,
     '',
     'Iuran kas ini digunakan untuk pemeliharaan fasilitas dan operasional latihan ananda.',
@@ -2393,21 +2878,62 @@ function buildWaBillingUrl(debtor) {
   return `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
 }
 
-async function loadDebtors() {
-  debtorsList.innerHTML = typeof renderSkeletonRows === 'function'
-    ? renderSkeletonRows(3)
-    : '<p style="font-size: 0.85rem; color: var(--text-muted); text-align: center; padding: 12px 0;">Memuat daftar siswa belum bayar kas...</p>';
-  debtorSummaryText.textContent = 'Memuat catatan kas...';
+async function loadDebtors(opts = {}) {
+  const force = Boolean(opts && opts.force);
+  const reqSeq = ++debtorsLoadSeq;
+  const reqMutGen = coachMutationGen.debtors;
+  const ticket = ++coachFetchTicket;
+  const cached = coachTabCache.debtors;
+  const isFresh = Boolean(cached.data && !cached.stale && (Date.now() - cached.fetchedAt) < COACH_CACHE_TTL_MS);
+
+  if (!force && cached.data) {
+    renderDebtorsList(cached.data);
+    if (isFresh) {
+      if (btnRefreshDebtors) {
+        btnRefreshDebtors.disabled = false;
+        btnRefreshDebtors.classList.remove('is-spinning');
+      }
+      return true;
+    }
+  } else if (!cached.data) {
+    debtorsList.innerHTML = typeof renderSkeletonRows === 'function'
+      ? renderSkeletonRows(3)
+      : '<p style="font-size: 0.85rem; color: var(--text-muted); text-align: center; padding: 12px 0;">Memuat daftar tunggakan...</p>';
+    debtorSummaryText.textContent = 'Memuat catatan kas...';
+  }
+
+  if (btnRefreshDebtors) {
+    btnRefreshDebtors.disabled = true;
+    btnRefreshDebtors.classList.add('is-spinning');
+  }
+  let refreshedOk = false;
   try {
     const res = await apiRequest('debtors');
+    if (reqSeq !== debtorsLoadSeq) return false;
     if (res.ok && res.data) {
+      if (reqMutGen !== coachMutationGen.debtors) return false;
+      if ((coachTabCache.debtors.ticket || 0) > ticket) return true;
+      coachTabCache.debtors = { data: res.data, fetchedAt: Date.now(), stale: false, ticket };
       renderDebtorsList(res.data);
-    } else {
+      refreshedOk = true;
+    } else if (!cached.data) {
       debtorsList.innerHTML = `<p style="font-size: 0.85rem; color: var(--danger); text-align: center; padding: 12px 0;">${escapeHtml(res.message || 'Gagal memuat catatan kas.')}</p>`;
     }
   } catch (err) {
-    debtorsList.innerHTML = '<p style="font-size: 0.85rem; color: var(--danger); text-align: center; padding: 12px 0;">Koneksi gagal. Periksa jaringan internet Anda.</p>';
+    if (reqSeq !== debtorsLoadSeq) return false;
+    if (!cached.data) {
+      debtorsList.innerHTML = '<p style="font-size: 0.85rem; color: var(--danger); text-align: center; padding: 12px 0;">Koneksi gagal. Periksa jaringan internet Anda.</p>';
+    }
+  } finally {
+    if (reqSeq === debtorsLoadSeq && btnRefreshDebtors) {
+      btnRefreshDebtors.disabled = false;
+      btnRefreshDebtors.classList.remove('is-spinning');
+      if (force && refreshedOk && typeof flashRefreshDone === 'function') {
+        flashRefreshDone(btnRefreshDebtors);
+      }
+    }
   }
+  return refreshedOk;
 }
 
 function renderDebtorsList(data) {
@@ -2451,7 +2977,7 @@ function renderDebtorsList(data) {
     header.innerHTML = `
       <div style="flex: 1; min-width: 0;">
         <div class="debtor-name">${escapeHtml(d.nama)} ${d.panggilan ? '(' + escapeHtml(d.panggilan) + ')' : ''}</div>
-        <div class="debtor-meta">${escapeHtml(d.idSiswa)} ${d.tingkatan ? '• ' + escapeHtml(d.tingkatan) : ''} • ${d.jumlahSesi} Sesi Belum Lunas</div>
+        <div class="debtor-meta">${escapeHtml(d.idSiswa)} ${d.tingkatan ? '• ' + escapeHtml(d.tingkatan) : ''} • ${d.jumlahSesi} sesi</div>
       </div>
       <div class="debtor-amount">Rp${d.totalTunggakan.toLocaleString('id-ID')}</div>
     `;
@@ -2459,21 +2985,35 @@ function renderDebtorsList(data) {
 
     const sessionsContainer = document.createElement('div');
     d.sesiList.forEach(item => {
+      const dibayar = Number(item.jumlahDibayar) || 0;
+      const isPartial = dibayar > 0 || item.paymentState === 'Sebagian';
       const row = document.createElement('div');
       row.className = 'debtor-session-item';
       row.innerHTML = `
         <div style="flex: 1; min-width: 0; padding-right: 8px;">
-          <strong>${escapeHtml(formatNamaLatihan(item.jenis))}</strong>
-          <div style="font-size: 0.78rem; color: var(--text);">${escapeHtml(formatTanggalIndo(item.tanggal))}</div>
-          <div style="font-size: 0.75rem; color: var(--text-muted);">Tarif: Rp${item.tarif.toLocaleString('id-ID')} • Dibayar: Rp${item.jumlahDibayar.toLocaleString('id-ID')}</div>
+          <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+            <strong>${escapeHtml(formatNamaLatihan(item.jenis))}</strong>
+            ${isPartial ? '<span class="badge-partial-inline">Sebagian</span>' : ''}
+          </div>
+          <div style="font-size: 0.77rem; color: var(--text-secondary); margin-top: 2px;">${escapeHtml(formatTanggalPendekIndo(item.tanggal))}${isPartial ? ` • Masuk Rp${dibayar.toLocaleString('id-ID')} / Rp${item.tarif.toLocaleString('id-ID')}` : ''}</div>
         </div>
         <div class="debtor-session-actions" style="text-align: right; flex-shrink: 0;">
-          <div style="font-weight: 700; color: var(--danger); margin-bottom: 6px;">Sisa Rp${item.sisa.toLocaleString('id-ID')}</div>
-          <button type="button" class="btn btn-success btn-sm" style="min-height: 44px; padding: 6px 12px; font-size: 0.78rem; width: auto;" aria-label="Tandai lunas iuran untuk ${escapeHtml(d.nama)}">Lunasi Rp${item.sisa.toLocaleString('id-ID')}</button>
+          <div style="font-weight: 800; color: var(--danger); font-size: 0.84rem; margin-bottom: 5px;">Sisa Rp${item.sisa.toLocaleString('id-ID')}</div>
+          <button type="button" class="btn btn-success btn-sm" style="min-height: 44px; padding: 6px 14px; font-size: 0.78rem; width: auto;" aria-label="Catat pembayaran untuk ${escapeHtml(d.nama)}">Bayar</button>
         </div>
       `;
       row.querySelector('button').addEventListener('click', () => {
-        payDebtorItem(item.idSesi, d.idSiswa, d.nama, item.sisa);
+        openPaymentModal({
+          idSesi: item.idSesi,
+          idSiswa: d.idSiswa,
+          nama: d.nama,
+          jenis: item.jenis,
+          tanggal: item.tanggal,
+          tarif: item.tarif,
+          jumlahDibayar: dibayar,
+          sisa: item.sisa,
+          onAfterSave: () => loadDebtors({ force: true })
+        });
       });
       sessionsContainer.appendChild(row);
     });
@@ -2510,20 +3050,6 @@ function renderDebtorsList(data) {
     card.appendChild(actionsBar);
     debtorsList.appendChild(card);
   });
-}
-
-async function payDebtorItem(idSesi, idSiswa, nama, sisa) {
-  const agreed = await openConfirmModal({
-    title: 'Pelunasan Iuran Sesi',
-    message: `Tandai lunas iuran ${nama} sebesar Rp${sisa.toLocaleString('id-ID')}?`,
-    confirmText: 'Ya, Tandai Lunas',
-    cancelText: 'Batal',
-    variant: 'success'
-  });
-  if (agreed) {
-    await markQuickPaid(idSesi, idSiswa);
-    loadDebtors();
-  }
 }
 
 async function payAllDebtorSessions(debtor, btnEl) {
@@ -2596,9 +3122,18 @@ async function payAllDebtorSessions(debtor, btnEl) {
     if (successCount > 0) {
       playChime('success');
       vibrate([150, 80, 150]);
+      invalidateCoachCache(['revenue', 'debtors', 'attendance']);
       renderAttendanceList();
       showScanToast('success', 'Pelunasan Berhasil', `${debtor.nama}: ${successCount} sesi dilunasi.`);
-      await loadDebtors();
+      const reloaded = await loadDebtors({ force: true });
+      if (!reloaded && btnEl && document.body.contains(btnEl)) {
+        const refreshClone = btnEl.cloneNode(false);
+        refreshClone.disabled = false;
+        refreshClone.textContent = 'Tersimpan • Muat Ulang Daftar';
+        refreshClone.addEventListener('click', () => loadDebtors({ force: true }));
+        btnEl.replaceWith(refreshClone);
+        showScanToast('warning', 'Daftar Belum Segar', 'Pelunasan tersimpan di server, tekan Muat Ulang untuk menyegarkan daftar.');
+      }
     } else {
       showScanToast('error', 'Pelunasan Gagal', 'Gagal memperbarui pembayaran di server.');
       btnEl.disabled = false;
@@ -2614,10 +3149,14 @@ async function payAllDebtorSessions(debtor, btnEl) {
 // Kelola Sesi Latihan
 
 async function refreshSessionsFromServer() {
-  if (btnRefreshSessions) btnRefreshSessions.disabled = true;
+  if (btnRefreshSessions) {
+    btnRefreshSessions.disabled = true;
+    btnRefreshSessions.classList.add('is-spinning');
+  }
   sessionsManageList.innerHTML = typeof renderSkeletonRows === 'function'
     ? renderSkeletonRows(3)
     : '<p style="font-size: 0.85rem; color: var(--text-muted); text-align: center; padding: 12px 0;">Memperbarui jadwal dari server...</p>';
+  let refreshedOk = false;
   try {
     const res = await apiRequest('bootstrap');
     if (res.ok && res.data) {
@@ -2629,8 +3168,10 @@ async function refreshSessionsFromServer() {
           renderSessionInfo();
         }
       }
+      invalidateCoachCache(['revenue', 'debtors']);
       populateSessionDropdown();
       renderSessionsManage();
+      refreshedOk = true;
       showScanToast('success', 'Jadwal Diperbarui', 'Daftar jadwal latihan berhasil dimuat ulang.');
     } else {
       renderSessionsManage();
@@ -2640,7 +3181,13 @@ async function refreshSessionsFromServer() {
     renderSessionsManage();
     showScanToast('error', 'Koneksi Error', 'Gagal menghubungi server untuk memperbarui jadwal.');
   } finally {
-    if (btnRefreshSessions) btnRefreshSessions.disabled = false;
+    if (btnRefreshSessions) {
+      btnRefreshSessions.disabled = false;
+      btnRefreshSessions.classList.remove('is-spinning');
+      if (refreshedOk && typeof flashRefreshDone === 'function') {
+        flashRefreshDone(btnRefreshSessions);
+      }
+    }
   }
 }
 
@@ -2697,10 +3244,9 @@ function renderSessionsManage() {
           </div>
           <span class="${statusClass}" style="font-size: 0.74rem; padding: 3px 9px; flex-shrink: 0;">${escapeHtml(s.statusSesi)}</span>
         </div>
-        <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 10px; line-height: 1.48;">
-          <div>Rencana: <strong style="color: var(--text);">${escapeHtml(formatTanggalIndo(s.tglRencana))}</strong></div>
-          <div>Aktual: ${s.tglAktual ? `<strong style="color: var(--text);">${escapeHtml(formatTanggalIndo(s.tglAktual))}</strong>` : '(Sesuai rencana)'}</div>
-          ${s.keterangan ? `<div style="color: var(--text); margin-top: 2px;">Ket: ${escapeHtml(s.keterangan)}</div>` : ''}
+        <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 10px; line-height: 1.45;">
+          <div><strong style="color: var(--text);">${escapeHtml(formatTanggalIndo(s.tglAktual || s.tglRencana))}</strong>${s.tglAktual && s.tglAktual !== s.tglRencana ? ` <span style="color: var(--text-muted);">(awal: ${escapeHtml(formatTanggalPendekIndo(s.tglRencana))})</span>` : ''}</div>
+          ${s.keterangan ? `<div style="color: var(--text-secondary); margin-top: 2px;">${escapeHtml(s.keterangan)}</div>` : ''}
         </div>
         <button type="button" class="btn btn-secondary btn-sm" style="width: 100%; font-size: 0.84rem;">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
@@ -2759,6 +3305,7 @@ async function handleSaveSessionEdit() {
         renderSessionInfo();
       }
       closeSessionEditModal();
+      invalidateCoachCache(['revenue', 'debtors']);
       renderSessionsManage();
       showFeedback('success', 'Jadwal Diperbarui', `${formatNamaLatihan(res.data.sesi.jenis)} (${formatTanggalIndo(res.data.sesi.tglEfektif || res.data.sesi.tglRencana)}) berhasil disimpan.`);
     } else {
@@ -2853,6 +3400,7 @@ async function handleSaveNewSession() {
 
       // Re-render daftar kelola sesi
       renderSessionsManage();
+      invalidateCoachCache(['revenue', 'debtors']);
 
       closeCreateSessionModal();
       showFeedback('success', 'Jadwal Baru Dibuat', `${formatNamaLatihan(newSesi.jenis)} (${formatTanggalIndo(newSesi.tglEfektif || newSesi.tglRencana)}) berhasil ditambahkan.`);
@@ -2867,28 +3415,52 @@ async function handleSaveNewSession() {
   }
 }
 
-// Tab 5: Prestasi & Sertifikat Siswa
+// Tab 5: Prestasi & Sertifikat Siswa (dengan SWR Cache)
 
-async function loadCoachPrestasi() {
+async function loadCoachPrestasi(opts = {}) {
   if (!coachPrestasiList) return;
+  const force = Boolean(opts && opts.force);
   const reqSeq = ++prestasiLoadSeq;
-  cachedPrestasiData = null;
-  if (coachPrestasiPendingCount) coachPrestasiPendingCount.textContent = '-';
-  if (coachPrestasiVerifiedCount) coachPrestasiVerifiedCount.textContent = '-';
-  if (coachPrestasiPropBar) coachPrestasiPropBar.innerHTML = '';
-  if (btnRefreshPrestasi) btnRefreshPrestasi.disabled = true;
-  coachPrestasiSummaryText.textContent = 'Memuat arsip prestasi siswa...';
-  coachPrestasiList.innerHTML = typeof renderSkeletonRows === 'function'
-    ? renderSkeletonRows(3)
-    : '<p style="font-size: 0.85rem; color: var(--text-muted); text-align: center; padding: 12px 0;">Memuat daftar prestasi...</p>';
+  const reqMutGen = coachMutationGen.prestasi;
+  const cached = coachTabCache.prestasi;
+  const isFresh = Boolean(cached.data && !cached.stale && (Date.now() - cached.fetchedAt) < COACH_CACHE_TTL_MS);
 
+  if (!force && cached.data) {
+    cachedPrestasiData = cached.data;
+    renderCoachPrestasi();
+    if (isFresh) {
+      if (btnRefreshPrestasi) {
+        btnRefreshPrestasi.disabled = false;
+        btnRefreshPrestasi.classList.remove('is-spinning');
+      }
+      return;
+    }
+  } else if (!cached.data) {
+    cachedPrestasiData = null;
+    if (coachPrestasiPendingCount) coachPrestasiPendingCount.textContent = '-';
+    if (coachPrestasiVerifiedCount) coachPrestasiVerifiedCount.textContent = '-';
+    if (coachPrestasiPropBar) coachPrestasiPropBar.innerHTML = '';
+    coachPrestasiSummaryText.textContent = 'Memuat arsip prestasi...';
+    coachPrestasiList.innerHTML = typeof renderSkeletonRows === 'function'
+      ? renderSkeletonRows(3)
+      : '<p style="font-size: 0.85rem; color: var(--text-muted); text-align: center; padding: 12px 0;">Memuat daftar prestasi...</p>';
+  }
+
+  if (btnRefreshPrestasi) {
+    btnRefreshPrestasi.disabled = true;
+    btnRefreshPrestasi.classList.add('is-spinning');
+  }
+  let refreshedOk = false;
   try {
     const res = await apiRequest('listPrestasi');
     if (reqSeq !== prestasiLoadSeq) return;
     if (res.ok && res.data) {
+      if (reqMutGen !== coachMutationGen.prestasi) return;
+      coachTabCache.prestasi = { data: res.data, fetchedAt: Date.now(), stale: false };
       cachedPrestasiData = res.data;
       renderCoachPrestasi();
-    } else {
+      refreshedOk = true;
+    } else if (!cached.data) {
       coachPrestasiSummaryText.textContent = 'Gagal memuat prestasi.';
       coachPrestasiList.innerHTML = `
         <div class="empty-state-box">
@@ -2898,22 +3470,30 @@ async function loadCoachPrestasi() {
         </div>
       `;
       const retryBtn = document.getElementById('btnRetryCoachPrestasi');
-      if (retryBtn) retryBtn.addEventListener('click', () => loadCoachPrestasi());
+      if (retryBtn) retryBtn.addEventListener('click', () => loadCoachPrestasi({ force: true }));
     }
   } catch (err) {
     if (reqSeq !== prestasiLoadSeq) return;
-    coachPrestasiSummaryText.textContent = 'Koneksi gagal.';
-    coachPrestasiList.innerHTML = `
-      <div class="empty-state-box">
-        <div class="empty-state-title">Koneksi ke server terputus</div>
-        <div class="empty-state-desc">Periksa jaringan internet Anda lalu muat ulang daftar prestasi.</div>
-        <button type="button" class="btn btn-secondary btn-sm" id="btnRetryCoachPrestasi">Coba Muat Ulang</button>
-      </div>
-    `;
-    const retryBtn = document.getElementById('btnRetryCoachPrestasi');
-    if (retryBtn) retryBtn.addEventListener('click', () => loadCoachPrestasi());
+    if (!cached.data) {
+      coachPrestasiSummaryText.textContent = 'Koneksi gagal.';
+      coachPrestasiList.innerHTML = `
+        <div class="empty-state-box">
+          <div class="empty-state-title">Koneksi ke server terputus</div>
+          <div class="empty-state-desc">Periksa jaringan internet Anda lalu muat ulang daftar prestasi.</div>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnRetryCoachPrestasi">Coba Muat Ulang</button>
+        </div>
+      `;
+      const retryBtn = document.getElementById('btnRetryCoachPrestasi');
+      if (retryBtn) retryBtn.addEventListener('click', () => loadCoachPrestasi({ force: true }));
+    }
   } finally {
-    if (reqSeq === prestasiLoadSeq && btnRefreshPrestasi) btnRefreshPrestasi.disabled = false;
+    if (reqSeq === prestasiLoadSeq && btnRefreshPrestasi) {
+      btnRefreshPrestasi.disabled = false;
+      btnRefreshPrestasi.classList.remove('is-spinning');
+      if (force && refreshedOk && typeof flashRefreshDone === 'function') {
+        flashRefreshDone(btnRefreshPrestasi);
+      }
+    }
   }
 }
 
@@ -3143,13 +3723,15 @@ async function handleSaveVerifyPrestasi() {
       playChime('success');
       vibrate([80]);
       if (sessionToken === verifyModalSeq) closeVerifyPrestasiModal();
+      invalidateCoachCache(['prestasi']);
       showScanToast('success', 'Verifikasi Disimpan', `Status prestasi diubah menjadi ${statusVerifikasi}.`);
-      await loadCoachPrestasi();
+      await loadCoachPrestasi({ force: true });
     } else {
       if (res.code === 'conflict') {
         if (sessionToken === verifyModalSeq) closeVerifyPrestasiModal();
+        invalidateCoachCache(['prestasi']);
         showScanToast('warning', 'Data Berubah', res.message || 'Dokumen baru saja diperbarui orang tua. Memuat ulang daftar...');
-        await loadCoachPrestasi();
+        await loadCoachPrestasi({ force: true });
       } else {
         showScanToast('error', 'Gagal Menyimpan', res.message || 'Gagal memperbarui status prestasi.');
       }

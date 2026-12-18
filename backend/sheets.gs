@@ -34,10 +34,32 @@ var PRESTASI_HEADERS = [
 ];
 
 // Cache key
-var CACHE_KEY_SISWA    = 'DATA_SISWA';
-var CACHE_KEY_SESI     = 'DATA_SESI';
-var CACHE_KEY_PRESTASI = 'DATA_PRESTASI';
-var CACHE_TTL          = 300; // 5 menit
+var CACHE_KEY_SISWA          = 'DATA_SISWA';
+var CACHE_KEY_SESI           = 'DATA_SESI';
+var CACHE_KEY_PRESTASI       = 'DATA_PRESTASI';
+var CACHE_KEY_TARIF          = 'DATA_TARIF';
+var CACHE_KEY_ABSENSI_META   = 'DATA_ABSENSI_META';
+var CACHE_KEY_ABSENSI_PREFIX = 'DATA_ABSENSI_P';
+var CACHE_KEY_ABSENSI_GEN    = 'DATA_ABSENSI_GEN';
+var CACHE_TTL                = 300; // 5 menit
+var CACHE_TTL_ABSENSI        = 120; // 2 menit
+var CACHE_TTL_ABSENSI_GEN    = 21600; // 6 jam (batas maks CacheService)
+var ABSENSI_CACHE_CHUNK_SIZE = 85000;
+var ABSENSI_CACHE_MAX_CHUNKS = 8;
+
+/**
+ * Hitung status pembayaran turunan untuk UI & API tanpa mengubah validasi kolom sheet ('Lunas'/'Belum').
+ * Mengembalikan 'Lunas' | 'Sebagian' | 'Belum' | '-'.
+ */
+function computePaymentState(statusHadir, statusBayar, tarif, jumlahDibayar) {
+  if (statusHadir && statusHadir !== 'Hadir') return '-';
+  var t = Number(tarif) || 0;
+  var d = Number(jumlahDibayar) || 0;
+  if (statusBayar === 'Lunas' || (t > 0 && d >= t)) return 'Lunas';
+  if (t > 0 && d > 0 && d < t) return 'Sebagian';
+  if (t <= 0) return '-';
+  return 'Belum';
+}
 
 // ─────────────────────────────────────────────
 // Baca Siswa
@@ -136,30 +158,37 @@ function updateSiswaBiodataRow(idSiswa, updates) {
   }
   if (rowIndex === -1) return false;
 
-  var colMap = {
-    nama:         2,
-    panggilan:    3,
-    noHpWali:     5,
-    jenisKelamin: 9,
-    tempatLahir:  10,
-    tanggalLahir: 11,
-    alamat:       12,
-    sekolah:      13,
-    kelas:        14,
-    updatedAt:    15,
-    fotoFileId:   16
-  };
+  // Tulis secara batch hanya pada rentang kolom milik orang tua (B-C, E, I-P).
+  // Kolom kontrol pelatih (A=ID, D=Tingkatan, F=PIN, G=Tgl_Gabung, H=Status) tidak pernah ditulis.
+  if (updates.nama !== undefined || updates.panggilan !== undefined) {
+    var nameRange = sheet.getRange(rowIndex, 2, 1, 2);
+    var nameVals = nameRange.getValues()[0];
+    if (updates.nama !== undefined) nameVals[0] = escapeFormula(String(updates.nama));
+    if (updates.panggilan !== undefined) nameVals[1] = escapeFormula(String(updates.panggilan));
+    nameRange.setValues([nameVals]);
+  }
 
-  Object.keys(updates).forEach(function(key) {
-    var col = colMap[key];
-    if (!col) return;
-    var cell = sheet.getRange(rowIndex, col);
-    if (key === 'noHpWali' || key === 'tanggalLahir' || key === 'fotoFileId') {
-      cell.setNumberFormat('@');
+  if (updates.noHpWali !== undefined) {
+    var hpCell = sheet.getRange(rowIndex, 5);
+    hpCell.setNumberFormat('@');
+    hpCell.setValue(escapeFormula(String(updates.noHpWali)));
+  }
+
+  var bioKeys = ['jenisKelamin', 'tempatLahir', 'tanggalLahir', 'alamat', 'sekolah', 'kelas', 'updatedAt', 'fotoFileId'];
+  var hasBioUpdate = bioKeys.some(function(k) { return updates[k] !== undefined; });
+  if (hasBioUpdate) {
+    var bioRange = sheet.getRange(rowIndex, 9, 1, 8);
+    var bioVals = bioRange.getValues()[0];
+    for (var b = 0; b < bioKeys.length; b++) {
+      var bk = bioKeys[b];
+      if (updates[bk] !== undefined) {
+        bioVals[b] = (typeof updates[bk] === 'string') ? escapeFormula(updates[bk]) : updates[bk];
+      }
     }
-    var val = (typeof updates[key] === 'string') ? escapeFormula(updates[key]) : updates[key];
-    cell.setValue(val);
-  });
+    if (updates.tanggalLahir !== undefined) sheet.getRange(rowIndex, 11).setNumberFormat('@');
+    if (updates.fotoFileId !== undefined) sheet.getRange(rowIndex, 16).setNumberFormat('@');
+    bioRange.setValues([bioVals]);
+  }
 
   invalidateCacheSiswa();
   return true;
@@ -264,81 +293,149 @@ function invalidateCacheSesi() {
 }
 
 /**
- * Baca tarif latihan reguler dari sheet Pengaturan (sel B2).
+ * Baca tarif latihan reguler dari sheet Pengaturan (sel B2) dengan cache 5 menit.
  */
-function getTarif() {
+function getTarif(bypassCache) {
+  var cache = CacheService.getScriptCache();
+  if (!bypassCache) {
+    var cached = cache.get(CACHE_KEY_TARIF);
+    if (cached) {
+      try { return JSON.parse(cached); } catch (e) {}
+    }
+  }
   var sheet = getSpreadsheet().getSheetByName(SHEET_PENGATURAN);
-  return {
+  var result = {
     umum: Number(sheet.getRange('B2').getValue()) || 15000
   };
+  try {
+    cache.put(CACHE_KEY_TARIF, JSON.stringify(result), CACHE_TTL);
+  } catch (e) {}
+  return result;
 }
 
 // ─────────────────────────────────────────────
 // Baca & Tulis Absensi
 // ─────────────────────────────────────────────
 
+function invalidateCacheAbsensi() {
+  try {
+    SpreadsheetApp.flush();
+  } catch (e) {}
+  try {
+    var cache = CacheService.getScriptCache();
+    var keys = [CACHE_KEY_ABSENSI_META];
+    for (var i = 0; i < ABSENSI_CACHE_MAX_CHUNKS; i++) {
+      keys.push(CACHE_KEY_ABSENSI_PREFIX + i);
+    }
+    cache.removeAll(keys);
+    cache.put(CACHE_KEY_ABSENSI_GEN, String(Date.now()) + '_' + Utilities.getUuid(), CACHE_TTL_ABSENSI_GEN);
+  } catch (e) {}
+}
+
 /**
- * Baca SEMUA data absensi dari sheet.
+ * Baca SEMUA data absensi dari sheet dengan cache chunked 2 menit + 1x batch read.
  * Kolom: A=Timestamp, B=ID_Sesi, C=ID_Siswa, D=Nama, E=Jenis,
  *        F=Status_Hadir, G=Tarif, H=Status_Bayar, I=Jumlah_Dibayar,
  *        J=Metode, K=Tgl_Bayar, L=Dicatat_Oleh
  */
 function getAllAbsensi() {
-  var sheet = getSpreadsheet().getSheetByName(SHEET_ABSENSI);
-  var lastRow = getLastDataRow(sheet, 'A');
-  if (lastRow === 0) return [];
+  var cache = CacheService.getScriptCache();
+  try {
+    var meta = cache.get(CACHE_KEY_ABSENSI_META);
+    var chunkCount = meta ? parseInt(meta, 10) : 0;
+    if (chunkCount > 0 && chunkCount <= ABSENSI_CACHE_MAX_CHUNKS) {
+      var keys = [];
+      for (var c = 0; c < chunkCount; c++) keys.push(CACHE_KEY_ABSENSI_PREFIX + c);
+      var chunkMap = cache.getAll(keys);
+      var joined = '';
+      var complete = true;
+      for (var k = 0; k < keys.length; k++) {
+        if (typeof chunkMap[keys[k]] !== 'string') {
+          complete = false;
+          break;
+        }
+        joined += chunkMap[keys[k]];
+      }
+      if (complete && joined) {
+        return JSON.parse(joined);
+      }
+    }
+  } catch (e) {}
 
-  var data = sheet.getRange(2, 1, lastRow, 12).getValues();
-  return data
-    .filter(function(row) { return row[0] !== '' && row[1] !== ''; })
-    .map(function(row) {
-      return {
-        timestamp:    row[0] ? formatTimestampWIB(row[0]) : '',
-        idSesi:       String(row[1]).trim(),
-        idSiswa:      String(row[2]).trim(),
-        nama:         String(row[3]).trim(),
-        jenis:        String(row[4]).trim(),
-        statusHadir:  String(row[5]).trim(),
-        tarif:        Number(row[6]) || 0,
-        statusBayar:  String(row[7]).trim(),
-        jumlahDibayar:Number(row[8]) || 0,
-        metode:       String(row[9]).trim(),
-        tglBayar:     row[10] ? formatDateWIB(row[10]) : '',
-        dicatatOleh:  String(row[11]).trim()
-      };
+  var genBefore = '';
+  try {
+    genBefore = cache.get(CACHE_KEY_ABSENSI_GEN) || '';
+  } catch (e) {}
+
+  var sheet = getSpreadsheet().getSheetByName(SHEET_ABSENSI);
+  var raw = sheet.getDataRange().getValues();
+  if (raw.length <= 1) return [];
+
+  var result = [];
+  for (var i = 1; i < raw.length; i++) {
+    var row = raw[i];
+    if (row[0] === '' || row[1] === '') continue;
+    var statusHadir = String(row[5]).trim();
+    var tarif = Number(row[6]) || 0;
+    var statusBayar = String(row[7]).trim();
+    var jumlahDibayar = Number(row[8]) || 0;
+    result.push({
+      timestamp:     row[0] ? formatTimestampWIB(row[0]) : '',
+      idSesi:        String(row[1]).trim(),
+      idSiswa:       String(row[2]).trim(),
+      nama:          String(row[3]).trim(),
+      jenis:         String(row[4]).trim(),
+      statusHadir:   statusHadir,
+      tarif:         tarif,
+      statusBayar:   statusBayar,
+      paymentState:  computePaymentState(statusHadir, statusBayar, tarif, jumlahDibayar),
+      jumlahDibayar: jumlahDibayar,
+      sisa:          statusHadir === 'Hadir' ? Math.max(0, tarif - jumlahDibayar) : 0,
+      metode:        String(row[9]).trim(),
+      tglBayar:      row[10] ? formatDateWIB(row[10]) : '',
+      dicatatOleh:   String(row[11]).trim()
     });
+  }
+
+  var lock = LockService.getScriptLock();
+  var hasLock = false;
+  try {
+    var serialized = JSON.stringify(result);
+    var totalChunks = Math.ceil(serialized.length / ABSENSI_CACHE_CHUNK_SIZE);
+    if (totalChunks > 0 && totalChunks <= ABSENSI_CACHE_MAX_CHUNKS) {
+      hasLock = lock.tryLock(1000);
+      if (hasLock) {
+        var genAfter = cache.get(CACHE_KEY_ABSENSI_GEN) || '';
+        if (genAfter === genBefore) {
+          var putPayload = {};
+          for (var p = 0; p < totalChunks; p++) {
+            putPayload[CACHE_KEY_ABSENSI_PREFIX + p] = serialized.substr(p * ABSENSI_CACHE_CHUNK_SIZE, ABSENSI_CACHE_CHUNK_SIZE);
+          }
+          putPayload[CACHE_KEY_ABSENSI_META] = String(totalChunks);
+          cache.putAll(putPayload, CACHE_TTL_ABSENSI);
+        }
+      }
+    }
+  } catch (e) {
+    logInfo('Cache absensi dilewati: ' + e.message);
+  } finally {
+    if (hasLock) {
+      lock.releaseLock();
+    }
+  }
+
+  return result;
 }
 
 /**
- * Baca semua absensi untuk satu sesi.
- * Kolom: A=Timestamp, B=ID_Sesi, C=ID_Siswa, D=Nama, E=Jenis,
- *        F=Status_Hadir, G=Tarif, H=Status_Bayar, I=Jumlah_Dibayar,
- *        J=Metode, K=Tgl_Bayar, L=Dicatat_Oleh
+ * Baca semua absensi untuk satu sesi (memanfaatkan cache getAllAbsensi).
  */
 function getAbsensiSesi(idSesi) {
-  var sheet = getSpreadsheet().getSheetByName(SHEET_ABSENSI);
-  var lastRow = getLastDataRow(sheet, 'A');
-  if (lastRow === 0) return [];
-
-  var data = sheet.getRange(2, 1, lastRow, 12).getValues();
-  return data
-    .filter(function(row) { return String(row[1]).trim() === idSesi; })
-    .map(function(row) {
-      return {
-        timestamp:    row[0] ? formatTimestampWIB(row[0]) : '',
-        idSesi:       String(row[1]).trim(),
-        idSiswa:      String(row[2]).trim(),
-        nama:         String(row[3]).trim(),
-        jenis:        String(row[4]).trim(),
-        statusHadir:  String(row[5]).trim(),
-        tarif:        Number(row[6]) || 0,
-        statusBayar:  String(row[7]).trim(),
-        jumlahDibayar:Number(row[8]) || 0,
-        metode:       String(row[9]).trim(),
-        tglBayar:     row[10] ? formatDateWIB(row[10]) : '',
-        dicatatOleh:  String(row[11]).trim()
-      };
-    });
+  var target = String(idSesi || '').trim();
+  if (!target) return [];
+  return getAllAbsensi().filter(function(item) {
+    return item.idSesi === target;
+  });
 }
 
 /**
@@ -389,42 +486,53 @@ function appendAbsensi(row) {
     escapeFormula(row.dicatatOleh)
   ]]);
 
+  invalidateCacheAbsensi();
   return newRow;
 }
 
 /**
- * Update kolom tertentu di baris absensi yang sudah ada.
+ * Update kolom tertentu di baris absensi yang sudah ada dalam 1x batch write.
  * @param {number} rowIndex Nomor baris di sheet (1-based)
  * @param {Object} updates  Objek dengan key nama kolom dan value baru
+ * @param {boolean=} skipInvalidate Lewati invalidasi cache jika dipanggil dalam batch loop
  */
-function updateAbsensiRow(rowIndex, updates) {
+function updateAbsensiRow(rowIndex, updates, skipInvalidate) {
   var sheet = getSpreadsheet().getSheetByName(SHEET_ABSENSI);
 
-  // Map nama kolom ke nomor kolom (1-based)
-  var colMap = {
-    timestamp:     1,
-    idSesi:        2,
-    idSiswa:       3,
-    nama:          4,
-    jenis:         5,
-    statusHadir:   6,
-    tarif:         7,
-    statusBayar:   8,
-    jumlahDibayar: 9,
-    metode:        10,
-    tglBayar:      11,
-    dicatatOleh:   12
+  // Map nama kolom ke index 0-based (kolom 1..12)
+  var colIdxMap = {
+    timestamp:     0,
+    idSesi:        1,
+    idSiswa:       2,
+    nama:          3,
+    jenis:         4,
+    statusHadir:   5,
+    tarif:         6,
+    statusBayar:   7,
+    jumlahDibayar: 8,
+    metode:        9,
+    tglBayar:      10,
+    dicatatOleh:   11
   };
 
+  var rowRange = sheet.getRange(rowIndex, 1, 1, 12);
+  var rowVals = rowRange.getValues()[0];
+  var changed = false;
+
   Object.keys(updates).forEach(function(key) {
-    var col = colMap[key];
-    if (col) {
-      var val = (typeof updates[key] === 'string')
+    var idx = colIdxMap[key];
+    if (idx !== undefined) {
+      rowVals[idx] = (typeof updates[key] === 'string')
         ? escapeFormula(updates[key])
         : updates[key];
-      sheet.getRange(rowIndex, col).setValue(val);
+      changed = true;
     }
   });
+
+  if (changed) {
+    rowRange.setValues([rowVals]);
+    if (!skipInvalidate) invalidateCacheAbsensi();
+  }
 }
 
 /**
@@ -433,6 +541,7 @@ function updateAbsensiRow(rowIndex, updates) {
 function deleteAbsensiRow(rowIndex) {
   var sheet = getSpreadsheet().getSheetByName(SHEET_ABSENSI);
   sheet.deleteRow(rowIndex);
+  invalidateCacheAbsensi();
 }
 
 // ─────────────────────────────────────────────

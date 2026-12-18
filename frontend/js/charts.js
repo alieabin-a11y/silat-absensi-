@@ -195,7 +195,9 @@
         : (item.jenis || 'Reguler');
       const kasPart = item.statusBayar === 'Lunas'
         ? ' • Kas: Lunas'
-        : (item.statusBayar === 'Belum' ? ' • Kas: Belum Lunas' : '');
+        : (item.statusBayar === 'Sebagian'
+          ? ' • Kas: Sebagian'
+          : (item.statusBayar === 'Belum' ? ' • Kas: Belum Lunas' : ''));
       return `${fmtFullDate(item.tanggal)} • ${jenisLabel} • ${vis.label}${kasPart}`;
     }
 
@@ -309,11 +311,33 @@
     let currentMode = initialMode === 'hadir' ? 'hadir' : 'kas';
     let selectedIdx = activeList.length - 1;
 
-    function formatBarReadout(sel) {
+    function renderBarReadoutHtml(sel) {
       const selBadge = typeof window.getSessionBadgeInfo === 'function'
         ? window.getSessionBadgeInfo(sel.jenis).label
         : (sel.jenis || 'Reguler');
-      return `${fmtShortDate(sel.tanggal)} (${selBadge}) • ${sel.jumlahHadir} hadir • Masuk Rp${(Number(sel.diterima) || 0).toLocaleString('id-ID')}${(Number(sel.piutang) || 0) > 0 ? ` • Piutang Rp${Number(sel.piutang).toLocaleString('id-ID')}` : ''}`;
+      const hadir = Number(sel.jumlahHadir) || 0;
+      const diterima = Number(sel.diterima) || 0;
+      const piutang = Number(sel.piutang) || 0;
+      return `
+        <div class="rev-readout-head">
+          <span class="rev-readout-date">${esc(fmtShortDate(sel.tanggal))}</span>
+          <span class="rev-readout-tag">${esc(selBadge)}</span>
+        </div>
+        <div class="rev-readout-metrics">
+          <div class="rev-readout-cell">
+            <span class="rev-readout-label">Hadir</span>
+            <span class="rev-readout-val">${hadir} siswa</span>
+          </div>
+          <div class="rev-readout-cell">
+            <span class="rev-readout-label">Masuk</span>
+            <span class="rev-readout-val is-in">Rp${diterima.toLocaleString('id-ID')}</span>
+          </div>
+          <div class="rev-readout-cell">
+            <span class="rev-readout-label">Piutang</span>
+            <span class="rev-readout-val ${piutang > 0 ? 'is-due' : 'is-zero'}">Rp${piutang.toLocaleString('id-ID')}</span>
+          </div>
+        </div>
+      `;
     }
 
     function buildChartBody(opts) {
@@ -338,13 +362,12 @@
 
       const chartHeightPx = 112;
       const sel = activeList[selectedIdx] || activeList[activeList.length - 1];
-      const detailText = formatBarReadout(sel);
 
       containerEl.innerHTML = `
         <div class="rev-chart-header">
           <div>
             <div class="rev-chart-title">Tren Per Sesi</div>
-            <div class="rev-chart-sub">${activeList.length} sesi tercatat${upcomingSkipped > 0 ? ` • ${upcomingSkipped} jadwal mendatang` : ''}</div>
+            <div class="rev-chart-sub">${activeList.length} sesi tercatat${upcomingSkipped > 0 ? ` • ${upcomingSkipped} mendatang` : ''}</div>
           </div>
           <div class="rev-chart-switch" role="tablist" aria-label="Mode grafik kas dan kehadiran">
             <button type="button" class="rev-switch-btn ${isKas ? 'active' : ''}" data-chart-mode="kas" role="tab" aria-selected="${isKas ? 'true' : 'false'}">Kas</button>
@@ -352,7 +375,7 @@
           </div>
         </div>
 
-        <div class="rev-chart-readout" aria-live="polite">${esc(detailText)}</div>
+        <div class="rev-chart-readout" aria-live="polite">${renderBarReadoutHtml(sel)}</div>
 
         <div class="rev-chart-plot" role="group" aria-label="Grafik batang ${isKas ? 'kas masuk dan piutang' : 'jumlah kehadiran'} per sesi">
           ${activeList.map((s, idx) => {
@@ -449,7 +472,7 @@
             b.setAttribute('aria-pressed', active ? 'true' : 'false');
           });
           if (readoutEl) {
-            readoutEl.textContent = formatBarReadout(activeList[idx]);
+            readoutEl.innerHTML = renderBarReadoutHtml(activeList[idx]);
             readoutEl.classList.remove('is-popping');
             void readoutEl.offsetWidth;
             readoutEl.classList.add('is-popping');

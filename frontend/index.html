@@ -16,7 +16,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="PS. RaBek">
 
-  <link rel="stylesheet" href="css/style.css?v=6.6">
+  <link rel="stylesheet" href="css/style.css?v=6.7">
   <style>
     html.intro-done #psIntroOverlay { display: none !important; }
     #psIntroOverlay { position: fixed; inset: 0; z-index: 10200; background: #FAF8F5; }
@@ -615,6 +615,62 @@
       </div>
     </div>
 
+    <!-- Bottom Sheet Catat Pembayaran (Lunas & Bayar Sebagian / Cicil) -->
+    <div id="paymentModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="paymentModalTitle">
+      <div class="modal-dialog modal-dialog-scroll">
+        <div class="modal-header">
+          <div class="modal-icon-svg" aria-hidden="true">
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line><circle cx="12" cy="15" r="2"></circle></svg>
+          </div>
+          <div style="min-width: 0; flex: 1;">
+            <h3 id="paymentModalTitle" class="modal-title">Catat Pembayaran</h3>
+            <p id="paymentModalSubtitle" class="modal-subtitle">Pilih pelunasan penuh atau catat cicilan.</p>
+          </div>
+          <button id="btnClosePaymentModal" type="button" class="modal-close-btn" aria-label="Tutup modal pembayaran">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
+        </div>
+
+        <div class="modal-scroll-body">
+          <div class="pay-summary-grid">
+            <div class="pay-summary-tile">
+              <span class="pay-summary-label">Tarif</span>
+              <strong id="payModalTarif" class="pay-summary-val">Rp15.000</strong>
+            </div>
+            <div class="pay-summary-tile">
+              <span class="pay-summary-label">Dibayar</span>
+              <strong id="payModalPaid" class="pay-summary-val text-success">Rp0</strong>
+            </div>
+            <div class="pay-summary-tile">
+              <span class="pay-summary-label">Sisa</span>
+              <strong id="payModalSisa" class="pay-summary-val text-danger">Rp15.000</strong>
+            </div>
+          </div>
+
+          <button id="btnPayFullNow" type="button" class="btn btn-success" style="margin-bottom: 12px;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            <span id="payFullBtnText">Lunasi Sisa</span>
+          </button>
+
+          <div class="pay-divider"><span>atau bayar sebagian</span></div>
+
+          <div id="paymentFormAlert" class="feedback-card feedback-danger" role="alert" style="margin-top: 0; margin-bottom: 10px;"></div>
+
+          <div id="payQuickChips" class="pay-quick-chips" role="group" aria-label="Pilihan cepat nominal cicilan"></div>
+
+          <div class="form-group" style="margin-bottom: 6px;">
+            <label for="inputPartialAmount">Nominal Dibayar Sekarang (Rp)</label>
+            <input type="number" id="inputPartialAmount" class="form-control" inputmode="numeric" min="500" step="500" placeholder="Contoh: 5000">
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button id="btnSavePartialPay" type="button" class="btn btn-primary">Simpan Cicilan</button>
+          <button id="btnCancelPaymentModal" type="button" class="btn btn-secondary">Batal</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Bottom Sheet Verifikasi Prestasi Siswa -->
     <div id="verifyPrestasiModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="verifyPrestasiTitle">
       <div class="modal-dialog modal-dialog-scroll">
@@ -692,8 +748,8 @@
   </nav>
 
   <script src="js/common.js?v=2.7"></script>
-  <script src="js/charts.js?v=1.1"></script>
-  <script src="js/app.js?v=5.3"></script>
+  <script src="js/charts.js?v=1.2"></script>
+  <script src="js/app.js?v=5.4"></script>
   <script src="js/pwa.js?v=2.7"></script>
 </body>
 </html>

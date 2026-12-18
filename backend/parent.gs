@@ -153,13 +153,16 @@ function parentView(body) {
       }
 
       if (sessionTookPlace || hasAttendance) {
-        // Jangan kirim catatan bebas pelatih (keterangan) agar nominal uang tidak bocor ke portal orang tua.
+        // Jangan kirim catatan bebas pelatih (keterangan) atau nominal uang ke portal orang tua.
+        var derivedBayar = rec
+          ? computePaymentState(rec.statusHadir, rec.statusBayar, rec.tarif, rec.jumlahDibayar)
+          : '-';
         riwayat.push({
           idSesi:      s.idSesi,
           tanggal:     tgl,
           jenis:       s.jenis,
           statusHadir: rec ? rec.statusHadir : 'Tidak tercatat',
-          statusBayar: rec ? rec.statusBayar : '-',
+          statusBayar: derivedBayar,
           timestamp:   rec ? rec.timestamp : ''
         });
       }

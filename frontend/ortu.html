@@ -16,7 +16,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="PS. RaBek">
 
-  <link rel="stylesheet" href="css/style.css?v=6.6">
+  <link rel="stylesheet" href="css/style.css?v=6.7">
   <style>
     html.intro-done #psIntroOverlay { display: none !important; }
     #psIntroOverlay { position: fixed; inset: 0; z-index: 10200; background: #FAF8F5; }
@@ -292,16 +292,75 @@
           <p id="biodataProgressHint" class="field-hint hidden" style="margin-top: 10px;"></p>
         </div>
 
-        <!-- Lembar Bawah: Form Edit Biodata -->
+        <!-- Lembar Bawah: Profil Data Diri (Mode Lihat & Mode Edit) -->
         <div class="n26-sheet">
           <div class="sheet-heading-row" style="margin-bottom: 12px;">
             <h3 class="sheet-title" style="font-size: 1.04rem;">Data Diri Ananda</h3>
-            <span id="biodataDirtyPill" class="dirty-badge-pill hidden">Belum disimpan</span>
+            <div class="sheet-heading-actions">
+              <span id="biodataDirtyPill" class="dirty-badge-pill hidden">Belum disimpan</span>
+              <button type="button" id="btnToggleBiodataEdit" class="btn-edit-pill" aria-controls="formParentBiodata" aria-expanded="false">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+                <span id="btnToggleBiodataEditText">Edit</span>
+              </button>
+            </div>
           </div>
 
           <div id="biodataFormAlert" class="feedback-card" role="alert" style="margin-top: 0; margin-bottom: 14px;"></div>
 
-          <form id="formParentBiodata" novalidate>
+          <!-- Mode Lihat: Kartu Profil Rapi -->
+          <div id="biodataViewMode" class="biodata-view-list">
+            <div class="biodata-view-section">Identitas</div>
+            <div class="biodata-view-card">
+              <div class="biodata-view-row">
+                <span class="biodata-view-label">Nama Lengkap</span>
+                <span id="viewBioNama" class="biodata-view-val">-</span>
+              </div>
+              <div class="biodata-view-row-2">
+                <div class="biodata-view-item">
+                  <span class="biodata-view-label">Panggilan</span>
+                  <span id="viewBioPanggilan" class="biodata-view-val">-</span>
+                </div>
+                <div class="biodata-view-item">
+                  <span class="biodata-view-label">Jenis Kelamin</span>
+                  <span id="viewBioJenisKelamin" class="biodata-view-val">-</span>
+                </div>
+              </div>
+              <div class="biodata-view-row">
+                <span class="biodata-view-label">Tempat, Tanggal Lahir</span>
+                <span id="viewBioTtl" class="biodata-view-val">-</span>
+              </div>
+            </div>
+
+            <div class="biodata-view-section">Kontak &amp; Sekolah</div>
+            <div class="biodata-view-card">
+              <div class="biodata-view-row">
+                <span class="biodata-view-label">No. WhatsApp Wali</span>
+                <span id="viewBioNoHpWali" class="biodata-view-val biodata-val-tabular">-</span>
+              </div>
+              <div class="biodata-view-row-2">
+                <div class="biodata-view-item">
+                  <span class="biodata-view-label">Sekolah</span>
+                  <span id="viewBioSekolah" class="biodata-view-val">-</span>
+                </div>
+                <div class="biodata-view-item">
+                  <span class="biodata-view-label">Kelas</span>
+                  <span id="viewBioKelas" class="biodata-view-val">-</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="biodata-view-section">Alamat</div>
+            <div class="biodata-view-card">
+              <div class="biodata-view-row">
+                <span class="biodata-view-label">Alamat Lengkap</span>
+                <span id="viewBioAlamat" class="biodata-view-val">-</span>
+              </div>
+            </div>
+
+            <div id="viewBioUpdatedAt" class="biodata-view-updated"></div>
+          </div>
+
+          <form id="formParentBiodata" class="hidden" novalidate>
             <div class="form-section-label">Identitas</div>
 
             <div class="form-group">
@@ -365,9 +424,14 @@
 
             <div id="bioLastUpdatedText" class="field-hint" style="margin-top: 0; margin-bottom: 14px;"></div>
 
-            <button type="submit" id="btnSaveBiodata" class="btn btn-primary">
-              <span>Simpan Biodata</span>
-            </button>
+            <div class="biodata-form-actions">
+              <button type="submit" id="btnSaveBiodata" class="btn btn-primary">
+                <span>Simpan Biodata</span>
+              </button>
+              <button type="button" id="btnCancelBiodataEdit" class="btn btn-secondary">
+                <span>Batal</span>
+              </button>
+            </div>
           </form>
         </div>
       </div>
@@ -504,8 +568,8 @@
   </nav>
 
   <script src="js/common.js?v=2.7"></script>
-  <script src="js/charts.js?v=1.1"></script>
-  <script src="js/ortu.js?v=4.5"></script>
+  <script src="js/charts.js?v=1.2"></script>
+  <script src="js/ortu.js?v=4.6"></script>
   <script src="js/pwa.js?v=2.7"></script>
 </body>
 </html>

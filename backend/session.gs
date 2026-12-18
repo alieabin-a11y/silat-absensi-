@@ -96,7 +96,7 @@ function createSessions(body, namaPelatih) {
       return jsonResponse(false, 'invalid_input', 'Jenis sesi harus: ' + validJenis.join(', '), null);
     }
 
-    var tarifDefault = getTarif().umum;
+    var tarifDefault = getTarif(true).umum;
     var tarif = tarifDefault;
     if (body.tarif !== undefined && body.tarif !== null && String(body.tarif).trim() !== '') {
       tarif = Number(body.tarif);

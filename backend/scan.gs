@@ -154,7 +154,9 @@ function handleScan(body, namaPelatih) {
       statusHadir:   'Hadir',
       tarif:         tarifSesi,
       statusBayar:   isPaidNow ? 'Lunas' : 'Belum',
+      paymentState:  computePaymentState('Hadir', isPaidNow ? 'Lunas' : 'Belum', tarifSesi, isPaidNow ? tarifSesi : 0),
       jumlahDibayar: isPaidNow ? tarifSesi : 0,
+      sisa:          isPaidNow ? 0 : tarifSesi,
       metode:        isPaidNow ? 'Tunai' : '',
       tglBayar:      isPaidNow ? todayWIB() : '',
       dicatatOleh:   namaPelatih
