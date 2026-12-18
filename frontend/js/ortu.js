@@ -90,9 +90,7 @@ const bioCardAvatar = document.getElementById('bioCardAvatar');
 const bioCardName = document.getElementById('bioCardName');
 const inputStudentPhoto = document.getElementById('inputStudentPhoto');
 const btnUploadStudentPhoto = document.getElementById('btnUploadStudentPhoto');
-const uploadPhotoBtnText = document.getElementById('uploadPhotoBtnText');
 const btnDeleteStudentPhoto = document.getElementById('btnDeleteStudentPhoto');
-const photoStatusNote = document.getElementById('photoStatusNote');
 const biodataProgressLabel = document.getElementById('biodataProgressLabel');
 const biodataDonutChart = document.getElementById('biodataDonutChart');
 const biodataProgressHint = document.getElementById('biodataProgressHint');
@@ -372,8 +370,12 @@ function showParentLogin(clearPin = false) {
   document.body.classList.add('is-auth-view');
   loginParentSection.classList.remove('hidden');
   portalParentSection.classList.add('hidden');
+  portalParentSection.classList.remove('is-nonaktif');
   parentHeaderProfile.classList.add('hidden');
   if (parentBottomNav) parentBottomNav.classList.add('hidden');
+  if (btnUploadStudentPhoto) btnUploadStudentPhoto.classList.remove('is-disabled', 'is-loading');
+  if (inputStudentPhoto) inputStudentPhoto.disabled = false;
+  if (btnDeleteStudentPhoto) btnDeleteStudentPhoto.disabled = false;
   renderAvatarVisual(parentHeroAvatar, null, '');
   renderAvatarVisual(bioCardAvatar, null, '');
   setBiodataDirty(false);
@@ -495,9 +497,14 @@ function renderParentPortal(data) {
   updateProfileHeaderAndCard(s);
   // Reset avatar segera pada pergantian akun agar foto akun lama tidak pernah terbawa (termasuk siswa Nonaktif).
   if (isAccountSwitch) {
+    if (btnUploadStudentPhoto) btnUploadStudentPhoto.classList.remove('is-disabled', 'is-loading');
+    if (inputStudentPhoto) inputStudentPhoto.disabled = false;
+    if (btnDeleteStudentPhoto) btnDeleteStudentPhoto.disabled = false;
     renderAvatarVisual(parentHeroAvatar, null, s ? s.nama : '');
     renderAvatarVisual(bioCardAvatar, null, s ? s.nama : '');
   }
+
+  portalParentSection.classList.toggle('is-nonaktif', Boolean(data.isNonaktif));
 
   // Tautan WA Pelatih (tersedia untuk siswa aktif maupun nonaktif)
   if (btnQuickContactCoach && s) {
@@ -592,8 +599,10 @@ function renderAvatarVisual(el, dataUrl, nama) {
 
 function syncPhotoControlsState(s) {
   const hasFoto = Boolean(s && s.hasFoto);
-  if (uploadPhotoBtnText) {
-    uploadPhotoBtnText.textContent = hasFoto ? 'Ganti Foto' : 'Tambah Foto';
+  if (btnUploadStudentPhoto) {
+    const label = hasFoto ? 'Ganti foto ananda' : 'Tambah foto ananda';
+    btnUploadStudentPhoto.setAttribute('aria-label', label);
+    btnUploadStudentPhoto.setAttribute('title', label);
   }
   if (btnDeleteStudentPhoto) {
     btnDeleteStudentPhoto.classList.toggle('hidden', !hasFoto);
@@ -652,10 +661,12 @@ async function handleStudentPhotoSelected(e) {
 
   isPhotoMutating = true;
   parentPhotoLoadSeq++;
-  if (btnUploadStudentPhoto) btnUploadStudentPhoto.classList.add('is-disabled');
+  if (btnUploadStudentPhoto) {
+    btnUploadStudentPhoto.classList.add('is-disabled', 'is-loading');
+    btnUploadStudentPhoto.setAttribute('aria-label', 'Mengunggah foto ananda...');
+  }
+  if (inputStudentPhoto) inputStudentPhoto.disabled = true;
   if (btnDeleteStudentPhoto) btnDeleteStudentPhoto.disabled = true;
-  if (uploadPhotoBtnText) uploadPhotoBtnText.textContent = 'Mengunggah...';
-  if (photoStatusNote) photoStatusNote.textContent = 'Mengompres & menyimpan foto...';
 
   const prevUrl = (curSiswa.hasFoto && typeof getCachedStudentPhoto === 'function')
     ? getCachedStudentPhoto('parent', ownerId, curSiswa.fotoRev)
@@ -681,13 +692,11 @@ async function handleStudentPhotoSelected(e) {
       if (bioLastUpdatedText && res.data.siswa.updatedAt) {
         bioLastUpdatedText.textContent = `Diperbarui: ${res.data.siswa.updatedAt} WIB`;
       }
-      if (photoStatusNote) photoStatusNote.textContent = 'Foto privat, hanya terlihat wali & pelatih.';
-      showParentToast('success', 'Foto Tersimpan', 'Foto ananda tampil di kartu anggota & portal pelatih.');
+      showParentToast('success', 'Foto Tersimpan', 'Foto privat ananda tampil di kartu anggota & portal pelatih.');
     } else {
       renderAvatarVisual(parentHeroAvatar, prevUrl, curSiswa.nama);
       renderAvatarVisual(bioCardAvatar, prevUrl, curSiswa.nama);
       syncPhotoControlsState(curSiswa);
-      if (photoStatusNote) photoStatusNote.textContent = 'Foto privat, hanya terlihat wali & pelatih.';
       showParentToast('error', 'Gagal Unggah Foto', (res && res.message) || 'Coba pilih foto lain.');
     }
   } catch (err) {
@@ -695,13 +704,13 @@ async function handleStudentPhotoSelected(e) {
       renderAvatarVisual(parentHeroAvatar, prevUrl, curSiswa.nama);
       renderAvatarVisual(bioCardAvatar, prevUrl, curSiswa.nama);
       syncPhotoControlsState(curSiswa);
-      if (photoStatusNote) photoStatusNote.textContent = 'Foto privat, hanya terlihat wali & pelatih.';
       showParentToast('error', 'Gagal Memproses Foto', err.message || 'Periksa file atau koneksi internet.');
     }
   } finally {
     if (reqGen === parentSessionGen) {
       isPhotoMutating = false;
-      if (btnUploadStudentPhoto) btnUploadStudentPhoto.classList.remove('is-disabled');
+      if (btnUploadStudentPhoto) btnUploadStudentPhoto.classList.remove('is-disabled', 'is-loading');
+      if (inputStudentPhoto) inputStudentPhoto.disabled = false;
       if (btnDeleteStudentPhoto) btnDeleteStudentPhoto.disabled = false;
     }
     if (inputStudentPhoto) inputStudentPhoto.value = '';
@@ -726,7 +735,8 @@ async function handleDeleteStudentPhoto() {
 
   isPhotoMutating = true;
   parentPhotoLoadSeq++;
-  if (btnUploadStudentPhoto) btnUploadStudentPhoto.classList.add('is-disabled');
+  if (btnUploadStudentPhoto) btnUploadStudentPhoto.classList.add('is-disabled', 'is-loading');
+  if (inputStudentPhoto) inputStudentPhoto.disabled = true;
   if (btnDeleteStudentPhoto) btnDeleteStudentPhoto.disabled = true;
 
   try {
@@ -751,7 +761,8 @@ async function handleDeleteStudentPhoto() {
   } finally {
     if (reqGen === parentSessionGen) {
       isPhotoMutating = false;
-      if (btnUploadStudentPhoto) btnUploadStudentPhoto.classList.remove('is-disabled');
+      if (btnUploadStudentPhoto) btnUploadStudentPhoto.classList.remove('is-disabled', 'is-loading');
+      if (inputStudentPhoto) inputStudentPhoto.disabled = false;
       if (btnDeleteStudentPhoto) btnDeleteStudentPhoto.disabled = false;
     }
   }

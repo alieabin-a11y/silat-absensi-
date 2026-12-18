@@ -978,67 +978,127 @@ textarea.form-control {
   margin: 0 auto 10px;
 }
 
-.member-photo-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
-  padding-top: 11px;
-  border-top: 1px solid rgba(255, 248, 225, 0.16);
+.avatar-edit-wrap {
   position: relative;
-  z-index: 1;
+  display: inline-flex;
+  flex-shrink: 0;
 }
 
-.member-photo-btn {
+.avatar-edit-trigger {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 0 14px;
-  border-radius: 999px;
-  border: 1px solid rgba(232, 197, 90, 0.55);
-  background: rgba(255, 255, 255, 0.14);
-  color: #FFFFFF;
-  font-family: inherit;
-  font-size: 0.78rem;
-  font-weight: 800;
-  margin-bottom: 0;
+  border-radius: 50%;
+  margin: 0;
   cursor: pointer;
   touch-action: manipulation;
-  transition: background-color 0.15s;
+  transition: transform 0.14s ease;
 }
 
-.member-photo-btn:hover {
-  background: rgba(255, 255, 255, 0.24);
+.avatar-edit-trigger:hover {
+  transform: scale(1.03);
 }
 
-.member-photo-btn.is-disabled {
-  opacity: 0.55;
+.avatar-edit-trigger:active {
+  transform: scale(0.96);
+}
+
+.avatar-edit-trigger.is-disabled {
   pointer-events: none;
 }
 
-#inputStudentPhoto:focus-visible + .member-photo-btn {
+.avatar-edit-badge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--accent-bright);
+  color: var(--primary-dark);
+  border: 2px solid var(--primary-hover);
+  box-shadow: 0 2px 6px rgba(10, 4, 5, 0.35);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  transition: transform 0.14s ease, background-color 0.14s ease;
+}
+
+.avatar-edit-trigger:hover .avatar-edit-badge {
+  background: #F4D77B;
+  transform: scale(1.06);
+}
+
+.avatar-edit-spinner {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: rgba(22, 10, 11, 0.62);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.avatar-edit-spinner .spinner {
+  margin-right: 0;
+  width: 22px;
+  height: 22px;
+}
+
+.avatar-edit-trigger.is-loading .avatar-edit-spinner {
+  display: inline-flex;
+}
+
+#inputStudentPhoto:focus-visible + .avatar-edit-trigger .student-avatar {
   outline: 2.5px solid var(--accent-bright);
-  outline-offset: 2px;
+  outline-offset: 3px;
 }
 
-.member-photo-btn.is-danger {
-  border-color: rgba(255, 248, 225, 0.28);
+.member-card-sub-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-top: 3px;
+}
+
+.member-card-sub-row .member-card-sub {
+  margin-top: 0;
+}
+
+.avatar-delete-link {
+  position: relative;
+  border: 1px solid rgba(255, 224, 224, 0.34);
   background: rgba(0, 0, 0, 0.22);
-  color: #FFE0E0;
+  color: #FFE4E4;
+  font-family: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.2;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 0.15s, border-color 0.15s;
 }
 
-.member-photo-btn.is-danger:hover {
-  background: rgba(185, 28, 28, 0.45);
+.avatar-delete-link::after {
+  content: '';
+  position: absolute;
+  inset: -11px -4px;
 }
 
-.member-photo-note {
-  font-size: 0.72rem;
-  color: rgba(255, 248, 225, 0.8);
-  flex: 1 1 160px;
-  line-height: 1.35;
+.avatar-delete-link:hover {
+  background: rgba(185, 28, 28, 0.5);
+  border-color: rgba(255, 224, 224, 0.55);
+}
+
+.avatar-delete-link:disabled {
+  opacity: 0.55;
+  pointer-events: none;
 }
 
 .parent-hero-ident {
@@ -3076,6 +3136,7 @@ textarea.form-control {
   flex-direction: column;
   gap: 8px;
   margin-top: 10px;
+  margin-bottom: 52px;
 }
 
 .pwa-banner-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -3121,75 +3182,57 @@ textarea.form-control {
 
 .portal-footer {
   text-align: center;
-  margin-top: 8px;
-  padding: 6px 12px 4px;
+  margin-top: 10px;
+  padding: 6px 12px 22px;
   font-size: 0.75rem;
   color: rgba(255, 248, 225, 0.72);
   line-height: 1.55;
 }
 
-.coach-contact-sheet {
-  padding: 13px 15px;
-}
-
-.coach-contact-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.coach-contact-text {
-  flex: 1;
-  min-width: 0;
-}
-
-.coach-contact-title {
-  font-size: 0.86rem;
-  font-weight: 800;
-  color: var(--text);
-  line-height: 1.25;
-}
-
-.coach-contact-sub {
-  font-size: 0.74rem;
-  color: var(--text-muted);
-  margin-top: 2px;
-  line-height: 1.35;
-}
-
-.coach-wa-pill {
+.wa-fab {
+  position: fixed;
+  right: 16px;
+  bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--success);
+  color: #FFFFFF;
+  border: 2px solid rgba(255, 248, 225, 0.9);
+  box-shadow: 0 8px 22px rgba(10, 4, 5, 0.36), 0 2px 6px rgba(27, 110, 54, 0.28);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 0 14px;
-  border-radius: 999px;
-  background: var(--success);
-  color: #FFFFFF;
-  font-size: 0.79rem;
-  font-weight: 800;
   text-decoration: none;
-  white-space: nowrap;
-  flex-shrink: 0;
+  z-index: 880;
   touch-action: manipulation;
-  transition: background-color 0.15s, transform 0.1s;
+  transition: background-color 0.15s ease, transform 0.14s ease, box-shadow 0.15s ease;
 }
 
-.coach-wa-pill:hover {
+.wa-fab:hover {
   background: var(--success-hover);
+  transform: translateY(-2px);
+  box-shadow: 0 12px 26px rgba(10, 4, 5, 0.42), 0 3px 8px rgba(27, 110, 54, 0.34);
 }
 
-.coach-wa-pill:active {
-  transform: scale(0.97);
+.wa-fab:active {
+  transform: scale(0.94);
 }
 
-.coach-wa-pill svg {
-  width: 16px;
-  height: 16px;
+.wa-fab:focus-visible {
+  outline: 3px solid var(--accent-bright);
+  outline-offset: 3px;
+}
+
+.wa-fab svg {
+  width: 26px;
+  height: 26px;
   fill: currentColor;
   flex-shrink: 0;
+}
+
+#portalParentSection.is-nonaktif .wa-fab {
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
 }
 
 .portal-footer strong {
@@ -3244,6 +3287,13 @@ textarea.form-control {
   }
   .modal-dialog::before {
     display: none;
+  }
+  .wa-fab {
+    right: max(20px, calc(50% - 308px));
+    bottom: 22px;
+  }
+  .pwa-banner {
+    margin-bottom: 0;
   }
 }
 
