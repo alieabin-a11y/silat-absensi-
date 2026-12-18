@@ -20,7 +20,6 @@ let parentSessionGen = 0;
 let isPhotoMutating = false;
 let isBiodataDirty = false;
 let biodataDraftRev = 0;
-let switchToPrestasiOnSave = false;
 
 // DOM Elements - Login & Header
 const loginParentSection = document.getElementById('loginParentSection');
@@ -45,19 +44,14 @@ const displayChildName = document.getElementById('displayChildName');
 const displayChildMeta = document.getElementById('displayChildMeta');
 const heroAttendanceSummary = document.getElementById('heroAttendanceSummary');
 const parentDonutChart = document.getElementById('parentDonutChart');
-const parentQuickActions = document.getElementById('parentQuickActions');
 const bannerNonaktif = document.getElementById('bannerNonaktif');
 const textPesanNonaktif = document.getElementById('textPesanNonaktif');
 const activeStudentContent = document.getElementById('activeStudentContent');
 
 const displayHadirRatio = document.getElementById('displayHadirRatio');
 const statTotalPrestasi = document.getElementById('statTotalPrestasi');
-const statTotalPrestasiBadge = document.getElementById('statTotalPrestasiBadge');
 const parentPrestasiVerifiedCount = document.getElementById('parentPrestasiVerifiedCount');
 const parentPrestasiPendingCount = document.getElementById('parentPrestasiPendingCount');
-const btnStatGoPrestasi = document.getElementById('btnStatGoPrestasi');
-const btnQuickAddPrestasi = document.getElementById('btnQuickAddPrestasi');
-const btnQuickGoBiodata = document.getElementById('btnQuickGoBiodata');
 const btnQuickContactCoach = document.getElementById('btnQuickContactCoach');
 const parentUnpaidNotice = document.getElementById('parentUnpaidNotice');
 const parentUnpaidNoticeText = document.getElementById('parentUnpaidNoticeText');
@@ -236,21 +230,6 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  if (btnStatGoPrestasi) {
-    btnStatGoPrestasi.addEventListener('click', () => requestSwitchParentTab('paneOrtuPrestasi'));
-  }
-
-  if (btnQuickAddPrestasi) {
-    btnQuickAddPrestasi.addEventListener('click', () => {
-      switchToPrestasiOnSave = true;
-      openPrestasiModal(null);
-    });
-  }
-
-  if (btnQuickGoBiodata) {
-    btnQuickGoBiodata.addEventListener('click', () => requestSwitchParentTab('paneOrtuBiodata'));
-  }
-
   if (parentUnpaidNotice) {
     parentUnpaidNotice.addEventListener('click', () => {
       const nextFilter = currentParentFilter === 'belum' ? 'semua' : 'belum';
@@ -269,7 +248,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (btnAddPrestasi) {
     btnAddPrestasi.addEventListener('click', () => {
-      switchToPrestasiOnSave = false;
       openPrestasiModal(null);
     });
   }
@@ -521,6 +499,13 @@ function renderParentPortal(data) {
     renderAvatarVisual(bioCardAvatar, null, s ? s.nama : '');
   }
 
+  // Tautan WA Pelatih (tersedia untuk siswa aktif maupun nonaktif)
+  if (btnQuickContactCoach && s) {
+    const waDigits = (typeof COACH_WA_PHONE === 'string' && COACH_WA_PHONE.trim()) ? formatWaPhone(COACH_WA_PHONE) : '';
+    const waText = `Assalamu'alaikum Pelatih PS. RaBek, saya wali dari ${s.nama} (${s.idSiswa}).`;
+    btnQuickContactCoach.href = `https://wa.me/${waDigits}?text=${encodeURIComponent(waText)}`;
+  }
+
   if (data.isNonaktif) {
     if (bannerNonaktif) {
       bannerNonaktif.classList.remove('hidden');
@@ -530,7 +515,6 @@ function renderParentPortal(data) {
     if (activeStudentContent) activeStudentContent.style.display = 'none';
     if (heroAttendanceSummary) heroAttendanceSummary.classList.add('hidden');
     if (parentDonutChart) parentDonutChart.innerHTML = '';
-    if (parentQuickActions) parentQuickActions.classList.add('hidden');
     if (parentBottomNav) parentBottomNav.classList.add('hidden');
     return;
   }
@@ -541,7 +525,6 @@ function renderParentPortal(data) {
   }
   if (activeStudentContent) activeStudentContent.style.display = 'block';
   if (heroAttendanceSummary) heroAttendanceSummary.classList.remove('hidden');
-  if (parentQuickActions) parentQuickActions.classList.remove('hidden');
   if (parentBottomNav) parentBottomNav.classList.remove('hidden');
   if (headerStudentName) {
     headerStudentName.classList.toggle('hidden', currentParentTab === 'paneOrtuAbsensi');
@@ -577,13 +560,6 @@ function renderParentPortal(data) {
         ariaLabel: 'Belum ada jadwal latihan reguler'
       });
     }
-  }
-
-  // Tautan WA Pelatih pada Aksi Cepat
-  if (btnQuickContactCoach && s) {
-    const waDigits = (typeof COACH_WA_PHONE === 'string' && COACH_WA_PHONE.trim()) ? formatWaPhone(COACH_WA_PHONE) : '';
-    const waText = `Assalamu'alaikum Pelatih PS. RaBek, saya wali dari ${s.nama} (${s.idSiswa}).`;
-    btnQuickContactCoach.href = `https://wa.me/${waDigits}?text=${encodeURIComponent(waText)}`;
   }
 
   // Pemberitahuan Kas Belum Lunas (Ringkas & Tanpa Nominal Uang)
@@ -906,7 +882,6 @@ function renderParentPrestasi() {
   const pendingCount = list.length - verifiedCount;
 
   if (statTotalPrestasi) statTotalPrestasi.textContent = `${list.length} Prestasi`;
-  if (statTotalPrestasiBadge) statTotalPrestasiBadge.textContent = `${list.length}`;
   if (parentPrestasiVerifiedCount) parentPrestasiVerifiedCount.textContent = `${verifiedCount}`;
   if (parentPrestasiPendingCount) parentPrestasiPendingCount.textContent = `${pendingCount}`;
 
@@ -991,7 +966,6 @@ function renderParentPrestasi() {
     const btnEdit = card.querySelector('.btn-edit-prestasi');
     if (btnEdit) {
       btnEdit.addEventListener('click', () => {
-        switchToPrestasiOnSave = false;
         openPrestasiModal(item);
       });
     }
@@ -1076,7 +1050,6 @@ function openPrestasiModal(existingItem) {
 function closePrestasiModal() {
   if (!prestasiModal) return;
   parentPrestasiModalSeq++;
-  switchToPrestasiOnSave = false;
   prestasiModal.classList.add('hidden');
   if (typeof restoreModalFocus === 'function') restoreModalFocus(lastParentModalTriggerEl);
   lastParentModalTriggerEl = null;
@@ -1115,7 +1088,6 @@ async function handleSavePrestasi() {
   }
 
   const modalSession = parentPrestasiModalSeq;
-  const shouldGoPrestasi = switchToPrestasiOnSave;
   const originalBtnText = btnSavePrestasi.textContent;
   btnSavePrestasi.disabled = true;
   btnSavePrestasi.innerHTML = '<span class="spinner"></span> Menyiapkan dokumen...';
@@ -1159,7 +1131,6 @@ async function handleSavePrestasi() {
       renderParentPrestasi();
       if (modalSession === parentPrestasiModalSeq) {
         closePrestasiModal();
-        if (shouldGoPrestasi) switchParentTab('paneOrtuPrestasi');
       }
       showParentToast('success', 'Prestasi Tersimpan', res.message || 'Dokumen prestasi berhasil disimpan.');
     } else if (modalSession === parentPrestasiModalSeq) {
