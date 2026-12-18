@@ -21,10 +21,10 @@ var SHEET_REKAP_PENDAPATAN = 'Rekap_Pendapatan';
 var SHEET_RINGKASAN        = 'Ringkasan';
 var SHEET_REKAP_SISWA      = 'Rekap_Siswa';
 
-// Header kolom tambahan biodata Siswa (I-O) dan sheet Prestasi (A-N)
+// Header kolom tambahan biodata Siswa (I-P) dan sheet Prestasi (A-N)
 var SISWA_BIODATA_HEADERS = [
   'Jenis_Kelamin', 'Tempat_Lahir', 'Tanggal_Lahir',
-  'Alamat', 'Sekolah', 'Kelas', 'Updated_At'
+  'Alamat', 'Sekolah', 'Kelas', 'Updated_At', 'Foto_FileID'
 ];
 var PRESTASI_HEADERS = [
   'ID_Prestasi', 'Timestamp', 'ID_Siswa', 'Nama_Siswa',
@@ -58,7 +58,7 @@ function getAllSiswa() {
   var lastRow = getLastDataRow(sheet, 'A');
   if (lastRow === 0) return [];
 
-  var numCols = Math.min(15, Math.max(8, sheet.getMaxColumns()));
+  var numCols = Math.min(16, Math.max(8, sheet.getMaxColumns()));
   var data = sheet.getRange(2, 1, lastRow, numCols).getValues();
   var result = data
     .filter(function(row) { return row[0] !== ''; })
@@ -78,7 +78,8 @@ function getAllSiswa() {
         alamat:       row.length > 11 ? String(row[11] || '').trim() : '',
         sekolah:      row.length > 12 ? String(row[12] || '').trim() : '',
         kelas:        row.length > 13 ? String(row[13] || '').trim() : '',
-        updatedAt:    row.length > 14 ? normalizeTimestampWIB(row[14]) : ''
+        updatedAt:    row.length > 14 ? normalizeTimestampWIB(row[14]) : '',
+        fotoFileId:   row.length > 15 ? String(row[15] || '').trim() : ''
       };
     });
 
@@ -92,12 +93,13 @@ function getAllSiswa() {
 }
 
 /**
- * Pastikan kolom biodata I-O sudah tersedia di sheet Siswa tanpa menggeser A-H.
+ * Pastikan kolom biodata I-P sudah tersedia di sheet Siswa tanpa menggeser A-H.
  */
 function ensureSiswaBiodataColumns(sheet) {
+  var targetCols = 8 + SISWA_BIODATA_HEADERS.length;
   var maxCols = sheet.getMaxColumns();
-  if (maxCols < 15) {
-    sheet.insertColumnsAfter(maxCols, 15 - maxCols);
+  if (maxCols < targetCols) {
+    sheet.insertColumnsAfter(maxCols, targetCols - maxCols);
   }
   var headerRange = sheet.getRange(1, 9, 1, SISWA_BIODATA_HEADERS.length);
   var existingHeaders = headerRange.getValues()[0];
@@ -144,14 +146,15 @@ function updateSiswaBiodataRow(idSiswa, updates) {
     alamat:       12,
     sekolah:      13,
     kelas:        14,
-    updatedAt:    15
+    updatedAt:    15,
+    fotoFileId:   16
   };
 
   Object.keys(updates).forEach(function(key) {
     var col = colMap[key];
     if (!col) return;
     var cell = sheet.getRange(rowIndex, col);
-    if (key === 'noHpWali' || key === 'tanggalLahir') {
+    if (key === 'noHpWali' || key === 'tanggalLahir' || key === 'fotoFileId') {
       cell.setNumberFormat('@');
     }
     var val = (typeof updates[key] === 'string') ? escapeFormula(updates[key]) : updates[key];

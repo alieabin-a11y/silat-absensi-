@@ -15,6 +15,9 @@ let currentParentFilter = 'semua';
 let currentParentTab = 'paneOrtuAbsensi';
 let lastParentModalTriggerEl = null;
 let parentPrestasiModalSeq = 0;
+let parentPhotoLoadSeq = 0;
+let parentSessionGen = 0;
+let isPhotoMutating = false;
 let isBiodataDirty = false;
 let biodataDraftRev = 0;
 let switchToPrestasiOnSave = false;
@@ -37,19 +40,17 @@ const parentBottomNav = document.getElementById('parentBottomNav');
 const waHelpLink = document.getElementById('waHelpLink');
 
 // DOM Elements - Tab Absensi & Charts
+const parentHeroAvatar = document.getElementById('parentHeroAvatar');
 const displayChildName = document.getElementById('displayChildName');
 const displayChildMeta = document.getElementById('displayChildMeta');
 const heroAttendanceSummary = document.getElementById('heroAttendanceSummary');
 const parentDonutChart = document.getElementById('parentDonutChart');
-const parentConsistencyChart = document.getElementById('parentConsistencyChart');
 const parentQuickActions = document.getElementById('parentQuickActions');
 const bannerNonaktif = document.getElementById('bannerNonaktif');
 const textPesanNonaktif = document.getElementById('textPesanNonaktif');
 const activeStudentContent = document.getElementById('activeStudentContent');
 
-const displayPercentText = document.getElementById('displayPercentText');
 const displayHadirRatio = document.getElementById('displayHadirRatio');
-const displayScheduleNote = document.getElementById('displayScheduleNote');
 const statTotalPrestasi = document.getElementById('statTotalPrestasi');
 const statTotalPrestasiBadge = document.getElementById('statTotalPrestasiBadge');
 const parentPrestasiVerifiedCount = document.getElementById('parentPrestasiVerifiedCount');
@@ -57,6 +58,7 @@ const parentPrestasiPendingCount = document.getElementById('parentPrestasiPendin
 const btnStatGoPrestasi = document.getElementById('btnStatGoPrestasi');
 const btnQuickAddPrestasi = document.getElementById('btnQuickAddPrestasi');
 const btnQuickGoBiodata = document.getElementById('btnQuickGoBiodata');
+const btnQuickContactCoach = document.getElementById('btnQuickContactCoach');
 const parentUnpaidNotice = document.getElementById('parentUnpaidNotice');
 const parentUnpaidNoticeText = document.getElementById('parentUnpaidNoticeText');
 const parentUnpaidCta = document.getElementById('parentUnpaidCta');
@@ -89,8 +91,14 @@ const prestasiReverifyHint = document.getElementById('prestasiReverifyHint');
 const btnSavePrestasi = document.getElementById('btnSavePrestasi');
 const btnCancelPrestasi = document.getElementById('btnCancelPrestasi');
 
-// DOM Elements - Tab Biodata
+// DOM Elements - Tab Biodata & Foto
+const bioCardAvatar = document.getElementById('bioCardAvatar');
 const bioCardName = document.getElementById('bioCardName');
+const inputStudentPhoto = document.getElementById('inputStudentPhoto');
+const btnUploadStudentPhoto = document.getElementById('btnUploadStudentPhoto');
+const uploadPhotoBtnText = document.getElementById('uploadPhotoBtnText');
+const btnDeleteStudentPhoto = document.getElementById('btnDeleteStudentPhoto');
+const photoStatusNote = document.getElementById('photoStatusNote');
 const biodataProgressLabel = document.getElementById('biodataProgressLabel');
 const biodataDonutChart = document.getElementById('biodataDonutChart');
 const biodataProgressHint = document.getElementById('biodataProgressHint');
@@ -293,6 +301,13 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  if (inputStudentPhoto) {
+    inputStudentPhoto.addEventListener('change', handleStudentPhotoSelected);
+  }
+  if (btnDeleteStudentPhoto) {
+    btnDeleteStudentPhoto.addEventListener('click', handleDeleteStudentPhoto);
+  }
+
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && prestasiModal && !prestasiModal.classList.contains('hidden')) {
       closePrestasiModal();
@@ -381,6 +396,8 @@ function showParentLogin(clearPin = false) {
   portalParentSection.classList.add('hidden');
   parentHeaderProfile.classList.add('hidden');
   if (parentBottomNav) parentBottomNav.classList.add('hidden');
+  renderAvatarVisual(parentHeroAvatar, null, '');
+  renderAvatarVisual(bioCardAvatar, null, '');
   setBiodataDirty(false);
   if (clearPin && inputStudentPin) {
     inputStudentPin.value = '';
@@ -407,13 +424,19 @@ async function handleParentLogin(e) {
 
 async function handleParentLogout() {
   const agreed = await openConfirmModal({
-    title: 'Keluar Portal Wali Murid',
-    message: 'Apakah Anda ingin keluar dari Portal Wali Murid PS. RaBek?',
-    confirmText: 'Ya, Keluar',
-    cancelText: 'Tetap Masuk',
+    title: 'Keluar Portal?',
+    message: 'Anda perlu memasukkan ID dan PIN lagi saat masuk kembali.',
+    confirmText: 'Keluar',
+    cancelText: 'Batal',
     variant: 'danger'
   });
   if (agreed) {
+    if (parentAuth.idSiswa && typeof clearCachedStudentPhoto === 'function') {
+      clearCachedStudentPhoto('parent', parentAuth.idSiswa);
+    }
+    parentSessionGen++;
+    parentPhotoLoadSeq++;
+    isPhotoMutating = false;
     localStorage.removeItem('parent_id_siswa');
     localStorage.removeItem('parent_pin');
     parentAuth.idSiswa = null;
@@ -476,25 +499,37 @@ async function loadParentPortal(idSiswa, pin, saveToStorage = false) {
 // Render Tampilan Dashboard & Charts
 
 function renderParentPortal(data) {
+  const prevStudentId = cachedParentData && cachedParentData.siswa ? cachedParentData.siswa.idSiswa : null;
+  const s = data.siswa;
+  const isAccountSwitch = Boolean(s && s.idSiswa && prevStudentId !== s.idSiswa);
+  if (isAccountSwitch) {
+    parentSessionGen++;
+    parentPhotoLoadSeq++;
+    isPhotoMutating = false;
+  }
+
   cachedParentData = data;
   document.body.classList.remove('is-auth-view');
   loginParentSection.classList.add('hidden');
   portalParentSection.classList.remove('hidden');
   parentHeaderProfile.classList.remove('hidden');
 
-  const s = data.siswa;
   updateProfileHeaderAndCard(s);
+  // Reset avatar segera pada pergantian akun agar foto akun lama tidak pernah terbawa (termasuk siswa Nonaktif).
+  if (isAccountSwitch) {
+    renderAvatarVisual(parentHeroAvatar, null, s ? s.nama : '');
+    renderAvatarVisual(bioCardAvatar, null, s ? s.nama : '');
+  }
 
   if (data.isNonaktif) {
     if (bannerNonaktif) {
       bannerNonaktif.classList.remove('hidden');
       bannerNonaktif.style.display = 'block';
     }
-    textPesanNonaktif.textContent = data.pesan || 'Status keanggotaan ananda saat ini Nonaktif. Silakan hubungi pelatih untuk informasi lebih lanjut.';
+    textPesanNonaktif.textContent = data.pesan || 'Keanggotaan ananda sedang nonaktif. Hubungi pelatih untuk info lanjut.';
     if (activeStudentContent) activeStudentContent.style.display = 'none';
     if (heroAttendanceSummary) heroAttendanceSummary.classList.add('hidden');
     if (parentDonutChart) parentDonutChart.innerHTML = '';
-    if (parentConsistencyChart) parentConsistencyChart.innerHTML = '';
     if (parentQuickActions) parentQuickActions.classList.add('hidden');
     if (parentBottomNav) parentBottomNav.classList.add('hidden');
     return;
@@ -512,30 +547,31 @@ function renderParentPortal(data) {
     headerStudentName.classList.toggle('hidden', currentParentTab === 'paneOrtuAbsensi');
   }
 
-  // Statistik Kehadiran Reguler + Chart 1 Donut
+  // Statistik Kehadiran Reguler + Donut (1 angka % tunggal, tanpa duplikasi)
   const stat = data.statistik || {};
   const totalUmum = stat.totalSesiUmum || 0;
   const percent = stat.kehadiranUmumPersen || 0;
+  const tambahanCount = stat.hadirTambahan || 0;
   if (totalUmum > 0) {
-    displayPercentText.textContent = `${percent}%`;
-    displayHadirRatio.textContent = `${stat.hadirUmum || 0} dari ${totalUmum} sesi reguler`;
+    displayHadirRatio.textContent = tambahanCount > 0
+      ? `${stat.hadirUmum || 0}/${totalUmum} reguler • +${tambahanCount} tambahan`
+      : `${stat.hadirUmum || 0} dari ${totalUmum} sesi reguler`;
     if (window.PSCharts && parentDonutChart) {
       window.PSCharts.renderDonutGauge(parentDonutChart, {
         percent: percent,
-        size: 68,
-        strokeWidth: 7,
+        size: 64,
+        strokeWidth: 6.5,
         color: percent >= 85 ? 'var(--success)' : 'var(--primary)',
         ariaLabel: `Keaktifan latihan reguler ${percent} persen, hadir ${stat.hadirUmum || 0} dari ${totalUmum} sesi`
       });
     }
   } else {
-    displayPercentText.textContent = '-';
     displayHadirRatio.textContent = 'Belum ada jadwal reguler';
     if (window.PSCharts && parentDonutChart) {
       window.PSCharts.renderDonutGauge(parentDonutChart, {
         percent: 0,
-        size: 68,
-        strokeWidth: 7,
+        size: 64,
+        strokeWidth: 6.5,
         isEmpty: true,
         centerText: '-',
         ariaLabel: 'Belum ada jadwal latihan reguler'
@@ -543,25 +579,20 @@ function renderParentPortal(data) {
     }
   }
 
-  // Chart 1B: Strip Konsistensi Adaptif 1..8 Sesi Terakhir
+  // Tautan WA Pelatih pada Aksi Cepat
+  if (btnQuickContactCoach && s) {
+    const waDigits = (typeof COACH_WA_PHONE === 'string' && COACH_WA_PHONE.trim()) ? formatWaPhone(COACH_WA_PHONE) : '';
+    const waText = `Assalamu'alaikum Pelatih PS. RaBek, saya wali dari ${s.nama} (${s.idSiswa}).`;
+    btnQuickContactCoach.href = `https://wa.me/${waDigits}?text=${encodeURIComponent(waText)}`;
+  }
+
+  // Pemberitahuan Kas Belum Lunas (Ringkas & Tanpa Nominal Uang)
   const list = data.riwayat || [];
-  if (window.PSCharts && parentConsistencyChart) {
-    window.PSCharts.renderParentConsistencyStrip(parentConsistencyChart, list, s && s.tglGabung);
-  }
-
-  if (displayScheduleNote) {
-    const tambahanCount = stat.hadirTambahan || 0;
-    displayScheduleNote.textContent = tambahanCount > 0
-      ? `Latihan reguler rutin setiap Sabtu malam. Ananda juga hadir ${tambahanCount} kali pada latihan tambahan.`
-      : 'Latihan reguler rutin diadakan setiap hari Sabtu malam.';
-  }
-
-  // Pemberitahuan Kas Belum Lunas (Kartu Editorial Gelap Interaktif, Tanpa Nominal Uang)
   const unpaidCount = list.filter(item => item.statusBayar === 'Belum').length;
   if (parentUnpaidNotice && parentUnpaidNoticeText) {
     if (unpaidCount > 0) {
       parentUnpaidNotice.style.display = 'flex';
-      parentUnpaidNoticeText.textContent = `Ada ${unpaidCount} sesi latihan dengan status kas Belum Lunas. Pembayaran dapat diserahkan langsung kepada pelatih saat latihan berikutnya.`;
+      parentUnpaidNoticeText.textContent = `${unpaidCount} sesi kas belum lunas. Bayar tunai saat latihan.`;
       syncUnpaidBannerState();
     } else {
       parentUnpaidNotice.style.display = 'none';
@@ -571,6 +602,183 @@ function renderParentPortal(data) {
   renderParentHistory();
   renderParentPrestasi();
   renderParentBiodata(s);
+  syncParentStudentPhoto(s);
+}
+
+function renderAvatarVisual(el, dataUrl, nama) {
+  if (!el) return;
+  if (dataUrl) {
+    el.innerHTML = `<img src="${dataUrl}" alt="Foto ${escapeHtml(nama || 'Ananda')}">`;
+  } else {
+    el.textContent = typeof getInitials === 'function' ? getInitials(nama) : 'PS';
+  }
+}
+
+function syncPhotoControlsState(s) {
+  const hasFoto = Boolean(s && s.hasFoto);
+  if (uploadPhotoBtnText) {
+    uploadPhotoBtnText.textContent = hasFoto ? 'Ganti Foto' : 'Tambah Foto';
+  }
+  if (btnDeleteStudentPhoto) {
+    btnDeleteStudentPhoto.classList.toggle('hidden', !hasFoto);
+  }
+}
+
+async function syncParentStudentPhoto(s) {
+  if (!s || isPhotoMutating) return;
+  const reqSeq = ++parentPhotoLoadSeq;
+  const reqGen = parentSessionGen;
+  const ownerId = s.idSiswa;
+  syncPhotoControlsState(s);
+
+  if (!s.hasFoto) {
+    renderAvatarVisual(parentHeroAvatar, null, s.nama);
+    renderAvatarVisual(bioCardAvatar, null, s.nama);
+    return;
+  }
+
+  const cachedUrl = typeof getCachedStudentPhoto === 'function'
+    ? getCachedStudentPhoto('parent', ownerId, s.fotoRev)
+    : null;
+  if (cachedUrl) {
+    renderAvatarVisual(parentHeroAvatar, cachedUrl, s.nama);
+    renderAvatarVisual(bioCardAvatar, cachedUrl, s.nama);
+    return;
+  }
+
+  // Tampilkan inisial dulu sambil memuat foto privat dari Drive
+  renderAvatarVisual(parentHeroAvatar, null, s.nama);
+  renderAvatarVisual(bioCardAvatar, null, s.nama);
+
+  try {
+    const res = await parentApiRequest('parentGetFoto');
+    if (reqSeq !== parentPhotoLoadSeq || reqGen !== parentSessionGen || parentAuth.idSiswa !== ownerId || isPhotoMutating) return;
+    if (res && res.ok && res.data && res.data.base64) {
+      const dataUrl = `data:${res.data.mimeType || 'image/jpeg'};base64,${res.data.base64}`;
+      if (typeof setCachedStudentPhoto === 'function') {
+        setCachedStudentPhoto('parent', ownerId, res.data.fotoRev || s.fotoRev, dataUrl);
+      }
+      renderAvatarVisual(parentHeroAvatar, dataUrl, s.nama);
+      renderAvatarVisual(bioCardAvatar, dataUrl, s.nama);
+    }
+  } catch (err) {
+    // Biarkan inisial tampil tanpa mengganggu alur utama
+  }
+}
+
+async function handleStudentPhotoSelected(e) {
+  const file = e && e.target && e.target.files && e.target.files[0];
+  if (!file || isPhotoMutating) return;
+  const curSiswa = cachedParentData && cachedParentData.siswa;
+  if (!curSiswa) return;
+  const ownerId = curSiswa.idSiswa;
+  const reqGen = parentSessionGen;
+
+  isPhotoMutating = true;
+  parentPhotoLoadSeq++;
+  if (btnUploadStudentPhoto) btnUploadStudentPhoto.classList.add('is-disabled');
+  if (btnDeleteStudentPhoto) btnDeleteStudentPhoto.disabled = true;
+  if (uploadPhotoBtnText) uploadPhotoBtnText.textContent = 'Mengunggah...';
+  if (photoStatusNote) photoStatusNote.textContent = 'Mengompres & menyimpan foto...';
+
+  const prevUrl = (curSiswa.hasFoto && typeof getCachedStudentPhoto === 'function')
+    ? getCachedStudentPhoto('parent', ownerId, curSiswa.fotoRev)
+    : null;
+
+  try {
+    const prepared = await prepareStudentPhotoFile(file);
+    if (reqGen !== parentSessionGen || parentAuth.idSiswa !== ownerId) return;
+    renderAvatarVisual(parentHeroAvatar, prepared.dataUrl, curSiswa.nama);
+    renderAvatarVisual(bioCardAvatar, prepared.dataUrl, curSiswa.nama);
+
+    const res = await parentApiRequest('parentUploadFoto', {
+      fotoFile: { mimeType: prepared.mimeType, base64: prepared.base64 }
+    });
+    if (reqGen !== parentSessionGen || parentAuth.idSiswa !== ownerId) return;
+
+    if (res && res.ok && res.data && res.data.siswa) {
+      cachedParentData.siswa = res.data.siswa;
+      if (typeof setCachedStudentPhoto === 'function') {
+        setCachedStudentPhoto('parent', res.data.siswa.idSiswa, res.data.siswa.fotoRev, prepared.dataUrl);
+      }
+      syncPhotoControlsState(res.data.siswa);
+      if (bioLastUpdatedText && res.data.siswa.updatedAt) {
+        bioLastUpdatedText.textContent = `Diperbarui: ${res.data.siswa.updatedAt} WIB`;
+      }
+      if (photoStatusNote) photoStatusNote.textContent = 'Foto privat, hanya terlihat wali & pelatih.';
+      showParentToast('success', 'Foto Tersimpan', 'Foto ananda tampil di kartu anggota & portal pelatih.');
+    } else {
+      renderAvatarVisual(parentHeroAvatar, prevUrl, curSiswa.nama);
+      renderAvatarVisual(bioCardAvatar, prevUrl, curSiswa.nama);
+      syncPhotoControlsState(curSiswa);
+      if (photoStatusNote) photoStatusNote.textContent = 'Foto privat, hanya terlihat wali & pelatih.';
+      showParentToast('error', 'Gagal Unggah Foto', (res && res.message) || 'Coba pilih foto lain.');
+    }
+  } catch (err) {
+    if (reqGen === parentSessionGen && parentAuth.idSiswa === ownerId) {
+      renderAvatarVisual(parentHeroAvatar, prevUrl, curSiswa.nama);
+      renderAvatarVisual(bioCardAvatar, prevUrl, curSiswa.nama);
+      syncPhotoControlsState(curSiswa);
+      if (photoStatusNote) photoStatusNote.textContent = 'Foto privat, hanya terlihat wali & pelatih.';
+      showParentToast('error', 'Gagal Memproses Foto', err.message || 'Periksa file atau koneksi internet.');
+    }
+  } finally {
+    if (reqGen === parentSessionGen) {
+      isPhotoMutating = false;
+      if (btnUploadStudentPhoto) btnUploadStudentPhoto.classList.remove('is-disabled');
+      if (btnDeleteStudentPhoto) btnDeleteStudentPhoto.disabled = false;
+    }
+    if (inputStudentPhoto) inputStudentPhoto.value = '';
+  }
+}
+
+async function handleDeleteStudentPhoto() {
+  if (isPhotoMutating) return;
+  const curSiswa = cachedParentData && cachedParentData.siswa;
+  if (!curSiswa || !curSiswa.hasFoto) return;
+  const ownerId = curSiswa.idSiswa;
+  const reqGen = parentSessionGen;
+
+  const agreed = await openConfirmModal({
+    title: 'Hapus Foto Anak?',
+    message: 'Foto akan dihapus dari kartu anggota dan tampilan pelatih.',
+    confirmText: 'Hapus Foto',
+    cancelText: 'Batal',
+    variant: 'danger'
+  });
+  if (!agreed || reqGen !== parentSessionGen || parentAuth.idSiswa !== ownerId) return;
+
+  isPhotoMutating = true;
+  parentPhotoLoadSeq++;
+  if (btnUploadStudentPhoto) btnUploadStudentPhoto.classList.add('is-disabled');
+  if (btnDeleteStudentPhoto) btnDeleteStudentPhoto.disabled = true;
+
+  try {
+    const res = await parentApiRequest('parentDeleteFoto');
+    if (reqGen !== parentSessionGen || parentAuth.idSiswa !== ownerId) return;
+    if (res && res.ok && res.data && res.data.siswa) {
+      cachedParentData.siswa = res.data.siswa;
+      if (typeof clearCachedStudentPhoto === 'function') {
+        clearCachedStudentPhoto('parent', ownerId);
+      }
+      renderAvatarVisual(parentHeroAvatar, null, res.data.siswa.nama);
+      renderAvatarVisual(bioCardAvatar, null, res.data.siswa.nama);
+      syncPhotoControlsState(res.data.siswa);
+      showParentToast('success', 'Foto Dihapus', 'Foto profil ananda telah dihapus.');
+    } else {
+      showParentToast('error', 'Gagal Menghapus', (res && res.message) || 'Coba lagi sebentar.');
+    }
+  } catch (err) {
+    if (reqGen === parentSessionGen && parentAuth.idSiswa === ownerId) {
+      showParentToast('error', 'Koneksi Terputus', 'Periksa internet Anda lalu coba lagi.');
+    }
+  } finally {
+    if (reqGen === parentSessionGen) {
+      isPhotoMutating = false;
+      if (btnUploadStudentPhoto) btnUploadStudentPhoto.classList.remove('is-disabled');
+      if (btnDeleteStudentPhoto) btnDeleteStudentPhoto.disabled = false;
+    }
+  }
 }
 
 function updateProfileHeaderAndCard(s) {
@@ -666,18 +874,16 @@ function renderParentHistory() {
 
       let bayarHtml = '';
       if (item.statusBayar === 'Lunas') {
-        bayarHtml = '<span class="history-pay-paid">Kas: Lunas</span>';
+        bayarHtml = '<span class="history-pay-paid">Lunas</span>';
       } else if (item.statusBayar === 'Belum') {
-        bayarHtml = '<span class="history-pay-unpaid">Kas: Belum Lunas</span>';
+        bayarHtml = '<span class="history-pay-unpaid">Belum Lunas</span>';
       }
-
-      const badgeInfo = getSessionBadgeInfo(item.jenis);
 
       el.innerHTML = `
         <span class="history-row-icon ${iconCls}" aria-hidden="true">${iconSvg}</span>
         <div class="history-row-main">
           <div class="history-row-title">${escapeHtml(formatNamaLatihan(item.jenis, item.keterangan))}</div>
-          <div class="history-row-meta">${escapeHtml(formatTanggalIndo(item.tanggal))} • ${escapeHtml(badgeInfo.label)}</div>
+          <div class="history-row-meta">${escapeHtml(formatTanggalIndo(item.tanggal))}</div>
         </div>
         <div class="history-row-right">
           <span class="${hadirCls}">${hadirLabel}</span>
@@ -763,13 +969,12 @@ function renderParentPrestasi() {
 
       ${item.catatanPelatih ? `<div class="prestasi-note-box"><strong>Catatan Pelatih:</strong> ${escapeHtml(item.catatanPelatih)}</div>` : ''}
 
-      <div class="prestasi-card-actions">
-        ${isVerified
-          ? '<div class="prestasi-verified-note">Sudah diverifikasi pelatih. Hubungi pelatih jika perlu revisi dokumen.</div>'
-          : `<button type="button" class="btn btn-secondary btn-sm btn-edit-prestasi">${hasMissingDoc ? 'Lengkapi Dokumen' : 'Edit Data / File'}</button>
-             <button type="button" class="btn btn-danger-outline btn-sm btn-delete-prestasi">Hapus</button>`
-        }
-      </div>
+      ${isVerified ? '' : `
+        <div class="prestasi-card-actions">
+          <button type="button" class="btn btn-secondary btn-sm btn-edit-prestasi">${hasMissingDoc ? 'Lengkapi Dokumen' : 'Edit'}</button>
+          <button type="button" class="btn btn-danger-outline btn-sm btn-delete-prestasi">Hapus</button>
+        </div>
+      `}
     `;
 
     card.querySelectorAll('.btn-view-parent-doc').forEach(btn => {
@@ -1018,8 +1223,8 @@ function renderParentBiodata(s) {
 
   if (bioLastUpdatedText) {
     bioLastUpdatedText.textContent = s.updatedAt
-      ? `Terakhir diperbarui: ${s.updatedAt} WIB`
-      : 'Biodata belum pernah diperbarui lewat portal ini.';
+      ? `Diperbarui: ${s.updatedAt} WIB`
+      : 'Belum pernah diperbarui.';
   }
 
   setBiodataDirty(false);
@@ -1052,9 +1257,11 @@ function updateBiodataCompleteness(s) {
     });
   }
   if (biodataProgressHint) {
-    biodataProgressHint.textContent = isComplete
-      ? 'Alhamdulillah, seluruh biodata ananda sudah lengkap.'
-      : `Masih ada ${totalCount - filledCount} kolom biodata yang belum diisi. Lengkapi untuk memudahkan administrasi dan pendaftaran turnamen.`;
+    const remaining = totalCount - filledCount;
+    biodataProgressHint.classList.toggle('hidden', isComplete);
+    if (!isComplete) {
+      biodataProgressHint.textContent = `${remaining} kolom biodata belum diisi.`;
+    }
   }
 }
 

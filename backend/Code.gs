@@ -39,6 +39,12 @@ function doPost(e) {
         return handleParentView(body);
       case 'parentUpdateBiodata':
         return parentUpdateBiodata(body);
+      case 'parentUploadFoto':
+        return parentUploadFoto(body);
+      case 'parentDeleteFoto':
+        return parentDeleteFoto(body);
+      case 'parentGetFoto':
+        return parentGetFoto(body);
       case 'parentSavePrestasi':
         return parentSavePrestasi(body);
       case 'parentDeletePrestasi':
@@ -62,6 +68,7 @@ function doPost(e) {
       case 'listPrestasi':
       case 'verifyPrestasi':
       case 'coachGetPrestasiFile':
+      case 'coachGetFoto':
         return handleCoachAction(action, body);
 
       default:
@@ -80,7 +87,7 @@ function doPost(e) {
 function doGet(e) {
   return jsonResponse(true, 'ok', 'Absensi Silat API aktif.', {
     app: 'Absensi Putra Setia Rawa Bebek',
-    version: '2.0.0'
+    version: '2.1.0'
   });
 }
 
@@ -121,6 +128,7 @@ function handleCoachAction(action, body) {
     case 'listPrestasi':         return listPrestasi(body);
     case 'verifyPrestasi':       return verifyPrestasi(body, tokenCheck.namaPelatih);
     case 'coachGetPrestasiFile': return coachGetPrestasiFile(body);
+    case 'coachGetFoto':         return coachGetFoto(body);
     default:
       return jsonResponse(false, 'invalid_input', 'Action tidak dikenal.', null);
   }

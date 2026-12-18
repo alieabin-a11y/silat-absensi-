@@ -233,14 +233,14 @@ function uploadPrestasiFileToDrive(studentFolder, parsedFile, docTag, idSiswa, n
  * Jika pemanggil sudah memegang script lock, kirim alreadyLocked=true.
  */
 function enqueueDriveTrash(fileIds, alreadyLocked) {
-  if (!fileIds || fileIds.length === 0) return;
+  if (!fileIds || fileIds.length === 0) return true;
 
   var lock = alreadyLocked ? null : LockService.getScriptLock();
   var gotLock = false;
   try {
     if (lock) {
       gotLock = lock.tryLock(10000);
-      if (!gotLock) return;
+      if (!gotLock) return false;
     }
     var props = PropertiesService.getScriptProperties();
     var queue = [];
@@ -258,8 +258,30 @@ function enqueueDriveTrash(fileIds, alreadyLocked) {
       }
     });
     props.setProperty(PRESTASI_TRASH_QUEUE_KEY, JSON.stringify(queue));
+    return true;
+  } catch (e) {
+    logError('enqueueDriveTrash error: ' + e.message);
+    return false;
   } finally {
     if (gotLock) lock.releaseLock();
+  }
+}
+
+/**
+ * Bersihkan file Drive yang baru diunggah namun gagal commit ke sheet.
+ * Jika gagal masuk antrean persisten (misal lock sibuk), langsung pindahkan ke sampah Drive.
+ */
+function cleanupUncommittedDriveFile(fileId, alreadyLocked) {
+  if (!fileId) return;
+  var queued = enqueueDriveTrash([fileId], alreadyLocked);
+  if (queued) return;
+  try {
+    var f = DriveApp.getFileById(fileId);
+    if (f && !f.isTrashed()) {
+      f.setTrashed(true);
+    }
+  } catch (err) {
+    logError('cleanupUncommittedDriveFile fallback error (' + fileId + '): ' + err.message);
   }
 }
 
@@ -303,13 +325,17 @@ function drainPendingDriveTrash() {
     return { remainingCount: 0 };
   }
 
-  // Pastikan tidak pernah menghapus file yang masih direferensikan baris Prestasi aktif.
+  // Pastikan tidak pernah menghapus file yang masih direferensikan baris Prestasi atau foto Siswa aktif.
   var activeFileIds = {};
   try {
     invalidateCachePrestasi();
     getAllPrestasi().forEach(function(p) {
       if (p.fileIdSertifikat) activeFileIds[p.fileIdSertifikat] = true;
       if (p.fileIdSkPrestasi) activeFileIds[p.fileIdSkPrestasi] = true;
+    });
+    invalidateCacheSiswa();
+    getAllSiswa().forEach(function(s) {
+      if (s.fotoFileId) activeFileIds[s.fotoFileId] = true;
     });
   } catch (readErr) {
     logError('Gagal verifikasi referensi aktif sebelum trash Drive: ' + readErr.message);
@@ -722,6 +748,8 @@ function listPrestasi(body) {
         panggilan:        s.panggilan || '',
         tingkatan:        s.tingkatan || '',
         sekolah:          s.sekolah || '',
+        hasFoto:          Boolean(s.fotoFileId),
+        fotoRev:          computeFotoRevision(s.fotoFileId),
         namaTurnamen:     p.namaTurnamen,
         peringkat:        p.peringkat,
         kategori:         p.kategori,

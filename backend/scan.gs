@@ -22,7 +22,9 @@ function getBootstrap(body, namaPelatih) {
         nama:      s.nama,
         panggilan: s.panggilan,
         tingkatan: s.tingkatan,
-        status:    s.status
+        status:    s.status,
+        hasFoto:   Boolean(s.fotoFileId),
+        fotoRev:   computeFotoRevision(s.fotoFileId)
       };
     });
 
@@ -167,7 +169,9 @@ function handleScan(body, namaPelatih) {
       siswa: {
         idSiswa:   siswa.idSiswa,
         nama:      siswa.nama,
-        panggilan: siswa.panggilan
+        panggilan: siswa.panggilan,
+        hasFoto:   Boolean(siswa.fotoFileId),
+        fotoRev:   computeFotoRevision(siswa.fotoFileId)
       }
     });
 

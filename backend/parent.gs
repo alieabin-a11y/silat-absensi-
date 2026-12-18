@@ -8,10 +8,33 @@
  * - Orang tua hanya boleh mengubah kolom biodata yang diizinkan; ID, Tingkatan, Tgl_Gabung, dan Status dikunci.
  */
 
-var VALID_JENIS_KELAMIN = ['Laki-laki', 'Perempuan'];
+var VALID_JENIS_KELAMIN    = ['Laki-laki', 'Perempuan'];
+var FOTO_ROOT_FOLDER_NAME  = 'Foto Siswa PS. RaBek';
+var FOTO_FOLDER_PROP_KEY   = 'FOTO_SISWA_FOLDER_ID';
+var FOTO_MAX_BYTES         = Math.floor(2 * 1024 * 1024); // 2 MB
+var FOTO_MIME_TO_EXT       = {
+  'image/jpeg': 'jpg',
+  'image/png':  'png',
+  'image/webp': 'webp'
+};
 
 /**
- * Bangun objek profil siswa yang aman dikirim ke Portal Wali Murid (tanpa PIN dan tanpa uang).
+ * Buat tag revisi buram (bukan Drive File ID mentah) agar klien tahu kapan foto siswa berubah.
+ */
+function computeFotoRevision(fotoFileId) {
+  var raw = String(fotoFileId || '').trim();
+  if (!raw) return '';
+  var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'foto:' + raw);
+  var hex = '';
+  for (var i = 0; i < digest.length; i++) {
+    var b = (digest[i] < 0 ? digest[i] + 256 : digest[i]).toString(16);
+    hex += (b.length === 1 ? '0' : '') + b;
+  }
+  return hex.substring(0, 12);
+}
+
+/**
+ * Bangun objek profil siswa yang aman dikirim ke Portal Wali Murid (tanpa PIN, uang, dan Drive ID mentah).
  */
 function buildParentProfile(siswa) {
   return {
@@ -28,7 +51,9 @@ function buildParentProfile(siswa) {
     alamat:       siswa.alamat || '',
     sekolah:      siswa.sekolah || '',
     kelas:        siswa.kelas || '',
-    updatedAt:    siswa.updatedAt || ''
+    updatedAt:    siswa.updatedAt || '',
+    hasFoto:      Boolean(siswa.fotoFileId),
+    fotoRev:      computeFotoRevision(siswa.fotoFileId)
   };
 }
 
@@ -290,4 +315,302 @@ function parentUpdateBiodata(body) {
       lock.releaseLock();
     }
   }
+}
+
+// ─────────────────────────────────────────────
+// Foto Profil Siswa Privat (Google Drive)
+// ─────────────────────────────────────────────
+
+function parseUploadedStudentPhoto(fileObj) {
+  if (!fileObj || typeof fileObj !== 'object') {
+    return { ok: false, message: 'Data foto tidak valid.' };
+  }
+  var mimeType = String(fileObj.mimeType || '').trim().toLowerCase();
+  if (!FOTO_MIME_TO_EXT[mimeType]) {
+    return { ok: false, message: 'Format foto harus JPG, PNG, atau WebP.' };
+  }
+  var rawBase64 = String(fileObj.base64 || '').trim();
+  if (!rawBase64) {
+    return { ok: false, message: 'Isi file foto kosong.' };
+  }
+  var commaIdx = rawBase64.indexOf(',');
+  if (rawBase64.indexOf('data:') === 0 && commaIdx !== -1) {
+    rawBase64 = rawBase64.substring(commaIdx + 1).trim();
+  }
+  if (rawBase64.length > Math.ceil((FOTO_MAX_BYTES * 4) / 3) + 64) {
+    return { ok: false, message: 'Ukuran foto maksimal 2 MB.' };
+  }
+  var bytes;
+  try {
+    bytes = Utilities.base64Decode(rawBase64);
+  } catch (e) {
+    return { ok: false, message: 'File foto rusak atau tidak terbaca.' };
+  }
+  if (!bytes || bytes.length === 0 || bytes.length > FOTO_MAX_BYTES) {
+    return { ok: false, message: 'Ukuran foto tidak valid atau melebihi 2 MB.' };
+  }
+  if (!matchesMimeMagicBytes(bytes, mimeType)) {
+    return { ok: false, message: 'Isi file foto tidak cocok dengan format gambar yang dipilih.' };
+  }
+  return {
+    ok: true,
+    bytes: bytes,
+    mimeType: mimeType,
+    ext: FOTO_MIME_TO_EXT[mimeType]
+  };
+}
+
+function getOrCreateFotoRootFolder() {
+  var props = PropertiesService.getScriptProperties();
+  var cachedId = props.getProperty(FOTO_FOLDER_PROP_KEY);
+  if (cachedId) {
+    try {
+      var existing = DriveApp.getFolderById(cachedId);
+      if (existing && !existing.isTrashed()) return existing;
+    } catch (e) {}
+  }
+  var folders = DriveApp.getFoldersByName(FOTO_ROOT_FOLDER_NAME);
+  var folder = null;
+  while (folders.hasNext()) {
+    var candidate = folders.next();
+    if (!candidate.isTrashed()) {
+      folder = candidate;
+      break;
+    }
+  }
+  if (!folder) {
+    folder = DriveApp.createFolder(FOTO_ROOT_FOLDER_NAME);
+  }
+  props.setProperty(FOTO_FOLDER_PROP_KEY, folder.getId());
+  return folder;
+}
+
+function uploadStudentPhotoToDrive(rootFolder, parsedPhoto, idSiswa) {
+  var stamp = Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyyMMdd_HHmmss');
+  var fileName = idSiswa + '_Foto_' + stamp + '.' + parsedPhoto.ext;
+  var blob = Utilities.newBlob(parsedPhoto.bytes, parsedPhoto.mimeType, fileName);
+  var file = rootFolder.createFile(blob);
+  return { fileId: file.getId() };
+}
+
+function readPrivateStudentPhotoPayload(siswa) {
+  if (!siswa || !siswa.fotoFileId) {
+    return jsonResponse(false, 'not_found', 'Foto siswa belum diunggah.', null);
+  }
+  try {
+    var file = DriveApp.getFileById(siswa.fotoFileId);
+    if (!file || file.isTrashed()) {
+      return jsonResponse(false, 'not_found', 'File foto tidak ditemukan di penyimpanan.', null);
+    }
+    var blob = file.getBlob();
+    var bytes = blob.getBytes();
+    if (!bytes || bytes.length === 0 || bytes.length > FOTO_MAX_BYTES + (256 * 1024)) {
+      return jsonResponse(false, 'invalid_input', 'Ukuran foto tidak valid.', null);
+    }
+    var mimeType = String(blob.getContentType() || file.getMimeType() || '').toLowerCase();
+    if (!FOTO_MIME_TO_EXT[mimeType]) {
+      return jsonResponse(false, 'invalid_input', 'Format foto tidak didukung.', null);
+    }
+    return jsonResponse(true, 'ok', 'Foto berhasil dimuat.', {
+      idSiswa: siswa.idSiswa,
+      mimeType: mimeType,
+      sizeBytes: bytes.length,
+      fotoRev: computeFotoRevision(siswa.fotoFileId),
+      base64: Utilities.base64Encode(bytes)
+    });
+  } catch (err) {
+    logError('readPrivateStudentPhotoPayload error: ' + err.message);
+    return jsonResponse(false, 'server_error', 'Gagal memuat foto siswa.', null);
+  }
+}
+
+/**
+ * Aksi orang tua: parentUploadFoto
+ * Params: { idSiswa, pin, fotoFile: { mimeType, base64 } }
+ */
+function parentUploadFoto(body) {
+  var idSiswa = body.idSiswa;
+  var pin     = body.pin;
+  if (!idSiswa || !pin) {
+    return jsonResponse(false, 'invalid_input', 'ID Siswa dan PIN wajib diisi.', null);
+  }
+  idSiswa = String(idSiswa).trim().toUpperCase();
+  pin     = String(pin).trim();
+
+  var authResult = verifyParent(idSiswa, pin);
+  if (!authResult.ok) {
+    return jsonResponse(false, authResult.code, authResult.message, null);
+  }
+  if (authResult.siswa.status === 'Nonaktif') {
+    return jsonResponse(false, 'inactive', 'Foto siswa Nonaktif tidak dapat diubah.', null);
+  }
+
+  var parsed = parseUploadedStudentPhoto(body.fotoFile);
+  if (!parsed.ok) {
+    return jsonResponse(false, 'invalid_input', parsed.message, null);
+  }
+
+  // Unggah file ke Drive di luar ScriptLock agar tidak menahan scan QR pelatih.
+  var uploaded = null;
+  try {
+    var rootFolder = getOrCreateFotoRootFolder();
+    uploaded = uploadStudentPhotoToDrive(rootFolder, parsed, idSiswa);
+  } catch (driveErr) {
+    logError('parentUploadFoto Drive error: ' + driveErr.message);
+    return jsonResponse(false, 'server_error', 'Gagal menyimpan foto ke Drive. Pastikan izin penyimpanan aktif.', null);
+  }
+
+  var lock = LockService.getScriptLock();
+  var hasLock = false;
+  var rowCommitted = false;
+  var responseOut = null;
+
+  try {
+    hasLock = lock.tryLock(15000);
+    if (!hasLock) {
+      cleanupUncommittedDriveFile(uploaded.fileId, false);
+      responseOut = jsonResponse(false, 'server_busy', 'Server sedang sibuk. Coba lagi sebentar.', null);
+    } else {
+      invalidateCacheSiswa();
+      var latestSiswa = getSiswaById(idSiswa);
+      if (!latestSiswa || latestSiswa.status === 'Nonaktif') {
+        enqueueDriveTrash([uploaded.fileId], true);
+        responseOut = jsonResponse(false, 'inactive', 'Foto siswa Nonaktif tidak dapat diubah.', null);
+      } else {
+        var oldFotoId = latestSiswa.fotoFileId || '';
+        var ok = updateSiswaBiodataRow(idSiswa, {
+          fotoFileId: uploaded.fileId,
+          updatedAt: formatTimestampWIB(new Date())
+        });
+        if (!ok) {
+          enqueueDriveTrash([uploaded.fileId], true);
+          responseOut = jsonResponse(false, 'not_found', 'Data siswa tidak ditemukan.', null);
+        } else {
+          SpreadsheetApp.flush();
+          rowCommitted = true;
+          if (oldFotoId && oldFotoId !== uploaded.fileId) {
+            enqueueDriveTrash([oldFotoId], true);
+          }
+          var fresh = getSiswaById(idSiswa);
+          logInfo('parentUploadFoto sukses: ' + idSiswa);
+          responseOut = jsonResponse(true, 'ok', 'Foto ananda berhasil diperbarui.', {
+            siswa: buildParentProfile(fresh)
+          });
+        }
+      }
+    }
+  } catch (err) {
+    if (!rowCommitted && uploaded && uploaded.fileId) {
+      cleanupUncommittedDriveFile(uploaded.fileId, hasLock);
+    }
+    logError('parentUploadFoto error: ' + err.message);
+    responseOut = jsonResponse(false, 'server_error', 'Gagal menyimpan foto. Coba lagi sebentar.', null);
+  } finally {
+    if (hasLock) {
+      try { SpreadsheetApp.flush(); } catch (flushErr) {}
+      lock.releaseLock();
+    }
+  }
+
+  drainPendingDriveTrash();
+  return responseOut;
+}
+
+/**
+ * Aksi orang tua: parentDeleteFoto
+ * Params: { idSiswa, pin }
+ */
+function parentDeleteFoto(body) {
+  var idSiswa = body.idSiswa;
+  var pin     = body.pin;
+  if (!idSiswa || !pin) {
+    return jsonResponse(false, 'invalid_input', 'ID Siswa dan PIN wajib diisi.', null);
+  }
+  idSiswa = String(idSiswa).trim().toUpperCase();
+  pin     = String(pin).trim();
+
+  var authResult = verifyParent(idSiswa, pin);
+  if (!authResult.ok) {
+    return jsonResponse(false, authResult.code, authResult.message, null);
+  }
+  if (authResult.siswa.status === 'Nonaktif') {
+    return jsonResponse(false, 'inactive', 'Foto siswa Nonaktif tidak dapat diubah.', null);
+  }
+
+  var lock = LockService.getScriptLock();
+  var hasLock = false;
+  var responseOut = null;
+
+  try {
+    hasLock = lock.tryLock(15000);
+    if (!hasLock) {
+      responseOut = jsonResponse(false, 'server_busy', 'Server sedang sibuk. Coba lagi sebentar.', null);
+    } else {
+      invalidateCacheSiswa();
+      var latestSiswa = getSiswaById(idSiswa);
+      if (!latestSiswa || latestSiswa.status === 'Nonaktif') {
+        responseOut = jsonResponse(false, 'inactive', 'Foto siswa Nonaktif tidak dapat diubah.', null);
+      } else {
+        var oldFotoId = latestSiswa.fotoFileId || '';
+        updateSiswaBiodataRow(idSiswa, {
+          fotoFileId: '',
+          updatedAt: formatTimestampWIB(new Date())
+        });
+        SpreadsheetApp.flush();
+        if (oldFotoId) enqueueDriveTrash([oldFotoId], true);
+        var fresh = getSiswaById(idSiswa);
+        logInfo('parentDeleteFoto sukses: ' + idSiswa);
+        responseOut = jsonResponse(true, 'ok', 'Foto ananda berhasil dihapus.', {
+          siswa: buildParentProfile(fresh)
+        });
+      }
+    }
+  } catch (err) {
+    logError('parentDeleteFoto error: ' + err.message);
+    responseOut = jsonResponse(false, 'server_error', 'Gagal menghapus foto.', null);
+  } finally {
+    if (hasLock) {
+      try { SpreadsheetApp.flush(); } catch (flushErr) {}
+      lock.releaseLock();
+    }
+  }
+
+  drainPendingDriveTrash();
+  return responseOut;
+}
+
+/**
+ * Aksi orang tua: parentGetFoto
+ * Params: { idSiswa, pin }
+ */
+function parentGetFoto(body) {
+  var idSiswa = body.idSiswa;
+  var pin     = body.pin;
+  if (!idSiswa || !pin) {
+    return jsonResponse(false, 'invalid_input', 'ID Siswa dan PIN wajib diisi.', null);
+  }
+  idSiswa = String(idSiswa).trim().toUpperCase();
+  pin     = String(pin).trim();
+
+  var authResult = verifyParent(idSiswa, pin);
+  if (!authResult.ok) {
+    return jsonResponse(false, authResult.code, authResult.message, null);
+  }
+  return readPrivateStudentPhotoPayload(authResult.siswa);
+}
+
+/**
+ * Aksi pelatih: coachGetFoto
+ * Params: { idSiswa }
+ */
+function coachGetFoto(body) {
+  var idSiswa = body.idSiswa ? String(body.idSiswa).trim().toUpperCase() : '';
+  if (!idSiswa || !isValidStudentId(idSiswa)) {
+    return jsonResponse(false, 'invalid_input', 'ID Siswa tidak valid.', null);
+  }
+  var siswa = getSiswaById(idSiswa);
+  if (!siswa) {
+    return jsonResponse(false, 'not_found', 'Siswa tidak ditemukan.', null);
+  }
+  return readPrivateStudentPhotoPayload(siswa);
 }

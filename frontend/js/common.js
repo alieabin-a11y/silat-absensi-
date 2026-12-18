@@ -169,6 +169,110 @@ async function preparePrestasiUploadFile(file, label) {
   };
 }
 
+function getInitials(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'PS';
+  if (parts.length === 1) return parts[0].substring(0, 2).toUpperCase();
+  return (parts[0][0] + parts[1][0]).toUpperCase();
+}
+
+/**
+ * Validasi, crop kotak tengah (400x400), dan kompres foto profil siswa di browser.
+ */
+async function prepareStudentPhotoFile(file) {
+  if (!file) return null;
+  const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+  const mimeType = String(file.type || '').toLowerCase();
+  if (!allowedTypes.includes(mimeType)) {
+    throw new Error('Format foto harus JPG, PNG, atau WebP.');
+  }
+  const maxRawBytes = 15 * 1024 * 1024;
+  if (file.size > maxRawBytes) {
+    throw new Error(`Ukuran foto terlalu besar (${formatFileSize(file.size)}). Pilih di bawah 15 MB.`);
+  }
+
+  const dataUrl = await readFileAsDataUrl(file);
+  const img = await new Promise((resolve, reject) => {
+    const imageEl = new Image();
+    imageEl.onload = () => resolve(imageEl);
+    imageEl.onerror = () => reject(new Error('Foto rusak atau tidak dapat diproses.'));
+    imageEl.src = dataUrl;
+  });
+
+  const srcW = img.naturalWidth || img.width;
+  const srcH = img.naturalHeight || img.height;
+  const side = Math.min(srcW, srcH);
+  const sx = Math.floor((srcW - side) / 2);
+  const sy = Math.floor((srcH - side) / 2);
+  const outSize = 400;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = outSize;
+  canvas.height = outSize;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, outSize, outSize);
+  ctx.drawImage(img, sx, sy, side, side, 0, 0, outSize, outSize);
+
+  let outDataUrl = canvas.toDataURL('image/jpeg', 0.82);
+  let outBase64 = outDataUrl.split(',')[1] || '';
+  let estBytes = Math.floor((outBase64.length * 3) / 4);
+
+  if (estBytes > 1.5 * 1024 * 1024) {
+    outDataUrl = canvas.toDataURL('image/jpeg', 0.65);
+    outBase64 = outDataUrl.split(',')[1] || '';
+    estBytes = Math.floor((outBase64.length * 3) / 4);
+  }
+
+  return {
+    mimeType: 'image/jpeg',
+    base64: outBase64,
+    dataUrl: outDataUrl,
+    sizeBytes: estBytes
+  };
+}
+
+const studentPhotoMemCache = new Map();
+
+function getCachedStudentPhoto(scope, idSiswa, fotoRev) {
+  if (!idSiswa || !fotoRev) return null;
+  const key = `ps_foto_${scope}_${idSiswa}`;
+  const mem = studentPhotoMemCache.get(key);
+  if (mem && mem.rev === fotoRev && mem.dataUrl) {
+    return mem.dataUrl;
+  }
+  try {
+    const raw = sessionStorage.getItem(key);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.rev === fotoRev && parsed.dataUrl) {
+        studentPhotoMemCache.set(key, parsed);
+        return parsed.dataUrl;
+      }
+    }
+  } catch (e) {}
+  return null;
+}
+
+function setCachedStudentPhoto(scope, idSiswa, fotoRev, dataUrl) {
+  if (!idSiswa || !fotoRev || !dataUrl) return;
+  const key = `ps_foto_${scope}_${idSiswa}`;
+  const entry = { rev: fotoRev, dataUrl };
+  studentPhotoMemCache.set(key, entry);
+  try {
+    sessionStorage.setItem(key, JSON.stringify(entry));
+  } catch (e) {}
+}
+
+function clearCachedStudentPhoto(scope, idSiswa) {
+  if (!idSiswa) return;
+  const key = `ps_foto_${scope}_${idSiswa}`;
+  studentPhotoMemCache.delete(key);
+  try {
+    sessionStorage.removeItem(key);
+  } catch (e) {}
+}
+
 function formatWaPhone(rawPhone) {
   let digits = String(rawPhone || '').replace(/\D/g, '');
   if (!digits) return '';
@@ -526,7 +630,12 @@ window.PSRabek = {
   getSessionBadgeInfo,
   getRankMedalInfo,
   formatFileSize,
+  getInitials,
   preparePrestasiUploadFile,
+  prepareStudentPhotoFile,
+  getCachedStudentPhoto,
+  setCachedStudentPhoto,
+  clearCachedStudentPhoto,
   openPrestasiDocViewer,
   formatWaPhone,
   openConfirmModal,

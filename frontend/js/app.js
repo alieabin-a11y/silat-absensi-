@@ -40,6 +40,10 @@ let currentPrestasiFilter = 'semua'; // 'semua' | 'menunggu' | 'terverifikasi'
 let currentVerifyPrestasiRevision = ''; // Revisi dokumen yang sedang diperiksa pelatih
 let prestasiLoadSeq = 0; // Mencegah respons permintaan lama menimpa data terbaru
 let verifyModalSeq = 0; // Mengikat hasil simpan verifikasi ke sesi dialog yang mengirimkannya
+let scanModalSeq = 0; // Mengikat pemuatan foto siswa ke modal scan aktif
+let coachPrestasiRenderSeq = 0; // Mencegah foto lama terpasang di daftar prestasi setelah re-render
+let coachSessionGen = 0; // Mencegah respons foto sesi lama menulis ulang cache setelah logout
+const coachPhotoPromises = new Map(); // Deduplikasi request foto siswa pelatih
 let supportsBulkMarkPaid = null; // Deteksi endpoint bulkMarkPaid pada backend
 let lastModalTriggerEl = null; // Mengembalikan fokus keyboard saat modal ditutup
 
@@ -210,6 +214,7 @@ const attendanceList = document.getElementById('attendanceList');
 const scanModal = document.getElementById('scanModal');
 const modalIconContainer = document.getElementById('modalIconContainer');
 const modalTitle = document.getElementById('modalTitle');
+const modalStudentAvatar = document.getElementById('modalStudentAvatar');
 const modalStudentName = document.getElementById('modalStudentName');
 const modalStudentMeta = document.getElementById('modalStudentMeta');
 const modalStatusBadge = document.getElementById('modalStatusBadge');
@@ -578,11 +583,18 @@ async function handleLogin(e) {
     loginAlert.style.display = 'block';
   } finally {
     btnLogin.disabled = false;
-    btnLogin.innerHTML = '<span>Buka Dashboard Absensi</span>';
+    btnLogin.innerHTML = '<span>Masuk Dashboard</span>';
   }
 }
 
 function clearCoachSession() {
+  coachSessionGen++;
+  if (Array.isArray(appData.siswa) && typeof clearCachedStudentPhoto === 'function') {
+    appData.siswa.forEach(s => clearCachedStudentPhoto('coach', s.idSiswa));
+  }
+  coachPhotoPromises.clear();
+  scanModalSeq++;
+  coachPrestasiRenderSeq++;
   localStorage.removeItem('coach_token');
   localStorage.removeItem('coach_nama');
   currentUser.token = null;
@@ -592,15 +604,58 @@ function clearCoachSession() {
 
 async function handleLogout() {
   const agreed = await openConfirmModal({
-    title: 'Keluar Akun Pelatih',
-    message: 'Apakah Anda yakin ingin keluar dari dashboard PS. RaBek?',
-    confirmText: 'Ya, Keluar',
-    cancelText: 'Tetap Masuk',
+    title: 'Keluar Akun Pelatih?',
+    message: 'Masukkan passcode lagi saat masuk kembali.',
+    confirmText: 'Keluar',
+    cancelText: 'Batal',
     variant: 'danger'
   });
   if (agreed) {
     clearCoachSession();
   }
+}
+
+function getCoachStudentPhotoMeta(idSiswa, extraSiswa) {
+  const fromBootstrap = (appData.siswa || []).find(s => s.idSiswa === idSiswa);
+  const nama = (extraSiswa && extraSiswa.nama) || (fromBootstrap && fromBootstrap.nama) || idSiswa;
+  const hasFoto = Boolean((extraSiswa && extraSiswa.hasFoto !== undefined ? extraSiswa.hasFoto : (fromBootstrap && fromBootstrap.hasFoto)));
+  const fotoRev = (extraSiswa && extraSiswa.fotoRev) || (fromBootstrap && fromBootstrap.fotoRev) || '';
+  return { idSiswa, nama, hasFoto, fotoRev };
+}
+
+async function loadCoachStudentPhoto(idSiswa, fotoRev) {
+  if (!idSiswa || !fotoRev || !currentUser.token) return null;
+  const reqGen = coachSessionGen;
+  if (typeof getCachedStudentPhoto === 'function') {
+    const cached = getCachedStudentPhoto('coach', idSiswa, fotoRev);
+    if (cached) return cached;
+  }
+  const key = `${reqGen}:${idSiswa}:${fotoRev}`;
+  if (coachPhotoPromises.has(key)) {
+    return coachPhotoPromises.get(key);
+  }
+  const promise = (async () => {
+    try {
+      const res = await apiRequest('coachGetFoto', { idSiswa });
+      if (reqGen !== coachSessionGen || !currentUser.token) return null;
+      if (res && res.ok && res.data && res.data.base64) {
+        const dataUrl = `data:${res.data.mimeType || 'image/jpeg'};base64,${res.data.base64}`;
+        if (typeof setCachedStudentPhoto === 'function') {
+          setCachedStudentPhoto('coach', idSiswa, res.data.fotoRev || fotoRev, dataUrl);
+        }
+        return dataUrl;
+      }
+      return null;
+    } catch (err) {
+      return null;
+    } finally {
+      if (coachPhotoPromises.get(key) === promise) {
+        coachPhotoPromises.delete(key);
+      }
+    }
+  })();
+  coachPhotoPromises.set(key, promise);
+  return promise;
 }
 
 // Dashboard & Bootstrap
@@ -704,8 +759,8 @@ function renderSessionInfo() {
   if (btnCloseSession) {
     btnCloseSession.disabled = isClosed;
     btnCloseSession.innerHTML = isClosed
-      ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-right: 6px;" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>Latihan Ini Sudah Selesai &amp; Terkunci'
-      : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 6px;" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>Selesaikan Latihan &amp; Kunci Presensi';
+      ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-right: 6px;" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>Sesi Selesai &amp; Terkunci'
+      : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 6px;" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>Selesai &amp; Kunci Sesi';
   }
 
   // Ambil data absensi nyata dari Google Sheets untuk sesi ini
@@ -1018,8 +1073,8 @@ async function startCamera() {
       console.warn('Fallback kamera tidak tersedia:', fallbackErr);
       isScannerRunning = false;
       updateCameraToggleUI('idle', {
-        title: 'Kamera QR Siap Diaktifkan',
-        desc: 'Izinkan akses kamera pada browser Anda lalu ketuk tombol di bawah, atau catat kehadiran lewat pencarian manual.'
+        title: 'Kamera Tidak Tersedia',
+        desc: 'Periksa izin kamera browser lalu coba lagi, atau pakai Cari Manual Siswa.'
       });
     }
   } finally {
@@ -1096,7 +1151,8 @@ function resumeScanner() {
   }
 }
 
-function openScanModal(iconType, title, studentName, studentMeta, statusHtml, actions = []) {
+function openScanModal(iconType, title, studentName, studentMeta, statusHtml, actions = [], studentInfo = null) {
+  const modalToken = ++scanModalSeq;
   if (modalIconContainer) {
     if (iconType === 'success' || iconType === '✅') {
       modalIconContainer.innerHTML = '<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg>';
@@ -1110,6 +1166,30 @@ function openScanModal(iconType, title, studentName, studentMeta, statusHtml, ac
       modalIconContainer.innerHTML = '<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
       modalIconContainer.style.background = 'var(--danger-bg)';
       modalIconContainer.style.color = 'var(--danger)';
+    }
+  }
+
+  if (modalStudentAvatar) {
+    if (studentInfo && studentInfo.idSiswa) {
+      modalStudentAvatar.classList.remove('hidden');
+      const cachedUrl = (studentInfo.hasFoto && studentInfo.fotoRev && typeof getCachedStudentPhoto === 'function')
+        ? getCachedStudentPhoto('coach', studentInfo.idSiswa, studentInfo.fotoRev)
+        : null;
+      if (cachedUrl) {
+        modalStudentAvatar.innerHTML = `<img src="${cachedUrl}" alt="Foto ${escapeHtml(studentInfo.nama || studentName)}">`;
+      } else {
+        modalStudentAvatar.textContent = typeof getInitials === 'function' ? getInitials(studentInfo.nama || studentName) : 'PS';
+        if (studentInfo.hasFoto && studentInfo.fotoRev) {
+          loadCoachStudentPhoto(studentInfo.idSiswa, studentInfo.fotoRev).then((url) => {
+            if (url && modalToken === scanModalSeq && !scanModal.classList.contains('hidden')) {
+              modalStudentAvatar.innerHTML = `<img src="${url}" alt="Foto ${escapeHtml(studentInfo.nama || studentName)}">`;
+            }
+          });
+        }
+      }
+    } else {
+      modalStudentAvatar.classList.add('hidden');
+      modalStudentAvatar.innerHTML = '';
     }
   }
 
@@ -1133,6 +1213,7 @@ function openScanModal(iconType, title, studentName, studentMeta, statusHtml, ac
 }
 
 function closeScanModal() {
+  scanModalSeq++;
   scanModal.classList.add('hidden');
   if (typeof restoreModalFocus === 'function') restoreModalFocus(lastModalTriggerEl);
   lastModalTriggerEl = null;
@@ -1287,7 +1368,8 @@ async function handleScanResult(res, idSiswa) {
             resumeScanner();
           }
         }
-      ]
+      ],
+      getCoachStudentPhotoMeta(record.idSiswa, siswa)
     );
     return;
   }
@@ -1336,7 +1418,8 @@ async function handleScanResult(res, idSiswa) {
       studentName,
       `Siswa sudah discan pada jam: ${jamHadir}`,
       isPaid ? `<span class="badge-paid">Status: Lunas</span>` : `<span class="badge-unpaid">Status: Belum Lunas</span>`,
-      actions
+      actions,
+      getCoachStudentPhotoMeta(idSiswa, { nama: studentName })
     );
     return;
   }
@@ -1366,7 +1449,8 @@ async function handleScanResult(res, idSiswa) {
           class: 'btn-secondary',
           onClick: () => resumeScanner()
         }
-      ]
+      ],
+      getCoachStudentPhotoMeta(idSiswa, res.data)
     );
     return;
   }
@@ -1838,7 +1922,8 @@ function showAttendanceOptions(siswa) {
         class: 'btn-secondary',
         onClick: () => resumeScanner()
       }
-    ]
+    ],
+    getCoachStudentPhotoMeta(siswa.idSiswa, siswa)
   );
 }
 
@@ -1949,16 +2034,16 @@ async function handleCloseSession() {
         renderSessionInfo();
       }
       showFeedback('success', 'Latihan Selesai & Terkunci', `Presensi ${formatNamaLatihan(sesi.jenis, sesi.keterangan)} berhasil dikunci.`);
-      btnCloseSession.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-right: 6px;" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>Latihan Ini Sudah Selesai &amp; Terkunci';
+      btnCloseSession.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-right: 6px;" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>Sesi Selesai &amp; Terkunci';
     } else {
       showFeedback('danger', 'Gagal Kunci Presensi', res.message || 'Gagal mengubah status sesi.');
       btnCloseSession.disabled = false;
-      btnCloseSession.innerHTML = `${lockSvg}Selesaikan Latihan & Kunci Presensi`;
+      btnCloseSession.innerHTML = `${lockSvg}Selesai &amp; Kunci Sesi`;
     }
   } catch (err) {
     showFeedback('danger', 'Koneksi Error', 'Gagal menghubungi server.');
     btnCloseSession.disabled = false;
-    btnCloseSession.innerHTML = `${lockSvg}Selesaikan Latihan & Kunci Presensi`;
+    btnCloseSession.innerHTML = `${lockSvg}Selesai &amp; Kunci Sesi`;
   }
 }
 
@@ -2290,7 +2375,7 @@ function renderDebtorsList(data) {
     debtorsList.innerHTML = `
       <div style="text-align: center; padding: 20px 12px; color: var(--success);">
         <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-bottom: 8px;" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
-        <p style="font-size: 0.9rem; font-weight: 700;">Alhamdulillah, seluruh siswa sudah melunasi iuran kas latihan!</p>
+        <p style="font-size: 0.9rem; font-weight: 700;">Semua siswa sudah lunas.</p>
       </div>
     `;
     return;
@@ -2357,7 +2442,7 @@ function renderDebtorsList(data) {
     btnBulkPay.type = 'button';
     btnBulkPay.className = 'btn-bulk-pay';
     btnBulkPay.setAttribute('aria-label', `Pelunasan semua tunggakan ${d.nama} sebesar Rp${d.totalTunggakan.toLocaleString('id-ID')}`);
-    btnBulkPay.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg><span>Tandai Semua Lunas (Rp${d.totalTunggakan.toLocaleString('id-ID')})</span>`;
+    btnBulkPay.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg><span>Lunasi Semua (Rp${d.totalTunggakan.toLocaleString('id-ID')})</span>`;
     btnBulkPay.addEventListener('click', () => payAllDebtorSessions(d, btnBulkPay));
     actionsBar.appendChild(btnBulkPay);
 
@@ -2369,7 +2454,7 @@ function renderDebtorsList(data) {
       waLink.rel = 'noopener noreferrer';
       waLink.className = 'btn-wa-reminder';
       waLink.setAttribute('aria-label', `Kirim tagihan WhatsApp ke wali ${d.nama}`);
-      waLink.innerHTML = `${waSvg}<span>Hubungi via WhatsApp</span>`;
+      waLink.innerHTML = `${waSvg}<span>Tagih WA</span>`;
       actionsBar.appendChild(waLink);
     } else {
       const noWaNote = document.createElement('span');
@@ -2575,7 +2660,7 @@ function renderSessionsManage() {
         </div>
         <button type="button" class="btn btn-secondary btn-sm" style="width: 100%; font-size: 0.84rem;">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
-          <span>Ubah Jadwal / Status Latihan</span>
+          <span>Ubah Jadwal</span>
         </button>
       `;
       item.querySelector('button').addEventListener('click', () => {
@@ -2852,14 +2937,17 @@ function renderCoachPrestasi() {
   const checkSvg = '<svg class="inline-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>';
   const clockSvg = '<svg class="inline-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>';
 
+  const renderSeq = ++coachPrestasiRenderSeq;
   coachPrestasiList.innerHTML = '';
+  const photoQueue = new Map();
+
   filtered.forEach(item => {
     const isVerified = item.statusVerifikasi === 'Terverifikasi';
     const card = document.createElement('div');
     card.className = `prestasi-card ${isVerified ? 'prestasi-card-verified' : 'prestasi-card-pending'}`;
 
     const studentMetaParts = [item.idSiswa];
-    if (item.tingkatan) studentMetaParts.push(`Tingkat ${item.tingkatan}`);
+    if (item.tingkatan) studentMetaParts.push(item.tingkatan);
     if (item.sekolah) studentMetaParts.push(item.sekolah);
 
     const sertifikatHtml = item.hasSertifikat
@@ -2874,9 +2962,14 @@ function renderCoachPrestasi() {
       ? getRankMedalInfo(item.peringkat)
       : { cls: 'medal-other', label: 'P' };
 
+    const initials = typeof getInitials === 'function' ? getInitials(item.namaSiswa) : 'PS';
+    const cachedAvatar = (item.hasFoto && item.fotoRev && typeof getCachedStudentPhoto === 'function')
+      ? getCachedStudentPhoto('coach', item.idSiswa, item.fotoRev)
+      : null;
+
     card.innerHTML = `
       <div class="prestasi-card-top">
-        <span class="medal-circle ${medalInfo.cls}" aria-hidden="true">${escapeHtml(medalInfo.label)}</span>
+        <span class="student-avatar avatar-sm coach-prestasi-avatar" data-photo-siswa="${escapeHtml(item.idSiswa)}" aria-hidden="true">${cachedAvatar ? `<img src="${cachedAvatar}" alt="Foto ${escapeHtml(item.namaSiswa)}">` : escapeHtml(initials)}</span>
         <div class="prestasi-head-text">
           <div class="prestasi-title">${escapeHtml(item.namaSiswa)}${item.panggilan ? ` (${escapeHtml(item.panggilan)})` : ''}</div>
           <div class="prestasi-subtitle">${escapeHtml(studentMetaParts.join(' • '))}</div>
@@ -2889,6 +2982,7 @@ function renderCoachPrestasi() {
 
       <div class="prestasi-tournament-name">${escapeHtml(item.namaTurnamen)}</div>
       <div class="prestasi-badges">
+        <span class="medal-circle medal-mini ${medalInfo.cls}" aria-hidden="true">${escapeHtml(medalInfo.label)}</span>
         <span class="badge-peringkat">${escapeHtml(item.peringkat)}</span>
         ${item.kategori ? `<span class="badge-kategori">${escapeHtml(item.kategori)}</span>` : ''}
         ${item.tanggalTurnamen ? `<span class="prestasi-subtitle" style="margin-top: 0;">${escapeHtml(formatTanggalIndo(item.tanggalTurnamen))}</span>` : ''}
@@ -2903,10 +2997,18 @@ function renderCoachPrestasi() {
 
       <div class="prestasi-card-actions">
         <button type="button" class="btn ${isVerified ? 'btn-secondary' : 'btn-primary'} btn-sm btn-open-verify">
-          ${isVerified ? 'Ubah Status / Catatan' : 'Verifikasi Prestasi'}
+          ${isVerified ? 'Ubah Status' : 'Verifikasi'}
         </button>
       </div>
     `;
+
+    if (item.hasFoto && item.fotoRev && !cachedAvatar) {
+      if (!photoQueue.has(item.idSiswa)) {
+        photoQueue.set(item.idSiswa, { fotoRev: item.fotoRev, nama: item.namaSiswa, els: [] });
+      }
+      const avatarEl = card.querySelector('.coach-prestasi-avatar');
+      if (avatarEl) photoQueue.get(item.idSiswa).els.push(avatarEl);
+    }
 
     card.querySelectorAll('.btn-view-doc').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -2923,6 +3025,18 @@ function renderCoachPrestasi() {
       openVerifyPrestasiModal(item);
     });
     coachPrestasiList.appendChild(card);
+  });
+
+  // Muat foto siswa unik secara lazy untuk kartu prestasi
+  photoQueue.forEach((entry, idSiswa) => {
+    loadCoachStudentPhoto(idSiswa, entry.fotoRev).then((url) => {
+      if (!url || renderSeq !== coachPrestasiRenderSeq) return;
+      entry.els.forEach((el) => {
+        if (document.body.contains(el)) {
+          el.innerHTML = `<img src="${url}" alt="Foto ${escapeHtml(entry.nama)}">`;
+        }
+      });
+    });
   });
 }
 
